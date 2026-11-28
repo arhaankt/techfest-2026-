@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-navy: #0b1120;
+  --bg-surface: #0f172a;
+  --bg-elevated: #131f38;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-accent: rgba(34, 211, 238, 0.25);
+  --accent-cyan: #22d3ee;
+  --accent-turquoise: #2dd4bf;
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #0b1120;
+    color: #f1f5f9;
+    font-family:
+      "Inter",
+      "Segoe UI",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family:
+      "JetBrains Mono",
+      "Cascadia Code",
+      "Fira Code",
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      monospace;
+  }
+}
+
+.tideloop-grid-bg {
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.08), transparent 42%),
+    radial-gradient(circle at 85% 10%, rgba(45, 212, 191, 0.06), transparent 36%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Dark control-room styling for Leaflet + OpenStreetMap */
+.tideloop-leaflet-container {
+  background: #0b1120;
+  font-family: inherit;
+}
+
+.tideloop-leaflet-container .leaflet-tile-pane {
+  filter: invert(94%) hue-rotate(185deg) brightness(86%) contrast(94%) saturate(80%);
+}
+
+.tideloop-leaflet-container .leaflet-control-attribution {
+  background: rgba(11, 17, 32, 0.85) !important;
+  color: #94a3b8 !important;
+  font-size: 10px;
+  border-top-left-radius: 6px;
+}
+
+.tideloop-leaflet-container .leaflet-control-attribution a {
+  color: #22d3ee !important;
+}
+
+.tideloop-leaflet-container .leaflet-control-zoom a {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+
+.tideloop-leaflet-container .leaflet-control-zoom a:hover {
+  background-color: #16223d !important;
+  color: #22d3ee !important;
+}
+
+.tideloop-leaflet-container .leaflet-popup-content-wrapper,
+.tideloop-leaflet-container .leaflet-popup-tip {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.tideloop-leaflet-container .leaflet-popup-close-button {
+  color: #94a3b8 !important;
+}
