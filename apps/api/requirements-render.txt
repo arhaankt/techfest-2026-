@@ -1,0 +1,11 @@
+# Lightweight Python dependencies for Render Free Web Service (512 MB RAM, no credit card).
+# Omits torch / ultralytics / lap so RAM stays well under 512 MB on cloud deploy.
+# Local laptop development continues using full apps/api/requirements.txt with YOLOv8 CPU.
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.32.0,<1.0.0
+pydantic-settings>=2.6.0,<3.0.0
+sqlalchemy>=2.0.36,<3.0.0
+psycopg[binary]>=3.2.0,<4.0.0
+python-multipart>=0.0.9
+opencv-python-headless>=4.9.0
+httpx>=0.27.0,<1.0.0

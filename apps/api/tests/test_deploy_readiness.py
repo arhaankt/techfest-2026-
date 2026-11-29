@@ -92,3 +92,41 @@ def test_supabase_storage_backup_and_restore_roundtrip(tmp_path: Path, monkeypat
     )
     assert restored is True
     assert sample_file.read_bytes() == b"fake-jpeg-binary-payload"
+
+
+def test_yolo_disabled_low_memory_cloud_mode(tmp_path: Path) -> None:
+    """Verify YOLO_ENABLED=false disables server-side YOLO cleanly while keeping OpenCV/Demo active."""
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    weights_path = Path(__file__).resolve().parents[1] / "models" / "tideloop_waste.pt"
+    settings = Settings(
+        app_env="production",
+        database_url=f"sqlite:///{(tmp_path / 'render_lite.db').as_posix()}",
+        vision_uploads_dir=str(tmp_path / "vision_uploads"),
+        yolo_enabled=False,
+        yolo_model_path=str(weights_path),
+    )
+    app = create_app(settings)
+
+    with TestClient(app) as client:
+        st = client.get("/api/v1/vision/status").json()
+        assert st["detection_label"] == "DETECTION UNAVAILABLE"
+        assert st["weights_available"] is False
+        assert st["ultralytics_available"] is False
+        assert st["model_status"] == "runtime_unavailable"
+        assert "512 MB" in (st["setup_instructions"] or "")
+
+        readiness = client.get("/api/v1/demo/readiness").json()
+        assert readiness["yolo_detection_label"] == "DETECTION UNAVAILABLE"
+        assert readiness["yolo_supports_waste"] is False
+
+        # OpenCV recorded MP4 sample still runs cleanly without YOLO
+        demo_vid = client.post("/api/v1/demo/run-sample-video", params={"city": "mumbai", "boom_id": "M01"})
+        assert demo_vid.status_code == 200
+        vid = demo_vid.json()["video_analysis"]
+        assert vid["detection_label"] == "DETECTION UNAVAILABLE"
+        assert vid["tracker_mode"] == "runtime_unavailable"
+        assert vid["total_detections"] == 0
+        assert vid["frames_processed"] >= 2

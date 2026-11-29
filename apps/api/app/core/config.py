@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/tideloop.db"
 
     # Stage 3 & Stage 10 AI Vision, CCTV RTSP Streaming & Hardware limits
+    yolo_enabled: bool = True
     yolo_model_path: str = "./models/tideloop_waste.pt"
     yolo_confidence_threshold: float = 0.25
     vision_tracker_config: str = "bytetrack.yaml"

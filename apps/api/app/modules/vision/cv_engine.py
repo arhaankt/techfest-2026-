@@ -50,6 +50,8 @@ class VisionEngine:
         return Path(self._settings.yolo_model_path).expanduser()
 
     def weights_exist(self) -> bool:
+        if not self._settings.yolo_enabled:
+            return False
         raw = self._settings.yolo_model_path.strip()
         if not raw:
             return False
@@ -57,12 +59,24 @@ class VisionEngine:
         return path.is_file() and path.suffix.lower() in {".pt", ".onnx", ".engine"}
 
     def ultralytics_installed(self) -> bool:
+        if not self._settings.yolo_enabled:
+            return False
         return importlib.util.find_spec("ultralytics") is not None
 
     def bytetrack_supported(self) -> bool:
         return self.ultralytics_installed() and importlib.util.find_spec("lap") is not None
 
     def setup_instructions(self) -> str | None:
+        if not self._settings.yolo_enabled:
+            return (
+                "Server-side YOLO inference is disabled (YOLO_ENABLED=false) for low-memory cloud hosting "
+                "(512 MB RAM limit). OpenCV frame decoding, Field PWA, Gemini Vision, EPR Ledger, GIS, and Alerts remain active."
+            )
+        if not self.ultralytics_installed():
+            return (
+                "Ultralytics/PyTorch runtime is not installed in this lightweight environment. "
+                "Install full requirements.txt on a host with >=1 GB RAM to enable YOLO waste detection."
+            )
         if self.weights_exist():
             return None
         return (
@@ -74,13 +88,27 @@ class VisionEngine:
 
     def inspect_model_capabilities(self) -> dict[str, Any]:
         """Inspect actual installed YOLO architecture, supported classes, and plastic/waste coverage."""
+        if not self._settings.yolo_enabled:
+            return {
+                "model_load_verified": False,
+                "model_architecture": None,
+                "supported_classes": [],
+                "supports_waste_detection": False,
+                "plastic_support_note": (
+                    "DETECTION UNAVAILABLE: Server-side YOLO inference is disabled via YOLO_ENABLED=false "
+                    "(512 MB cloud memory safeguard). Use Gemini Vision (/field) or local laptop runtime for YOLO detection."
+                ),
+            }
         if not self.ultralytics_installed():
             return {
                 "model_load_verified": False,
                 "model_architecture": None,
                 "supported_classes": [],
                 "supports_waste_detection": False,
-                "plastic_support_note": "Ultralytics runtime is not installed.",
+                "plastic_support_note": (
+                    "DETECTION UNAVAILABLE: Ultralytics/PyTorch runtime is omitted in lightweight deployment "
+                    "(requirements-render.txt) to fit 512 MB free RAM."
+                ),
             }
         if not self.weights_exist():
             return {
@@ -219,8 +247,9 @@ class VisionEngine:
             )
 
         height, width = proc_frame.shape[:2]
-        weights_ok = self.weights_exist()
         ultralytics_ok = self.ultralytics_installed()
+        weights_ok = self.weights_exist()
+        yolo_ready = ultralytics_ok and weights_ok
 
         detections: list[DetectedObject] = []
         tracker_mode = "single_frame_awaiting_weights"
@@ -261,7 +290,7 @@ class VisionEngine:
             width=width,
             height=height,
             detections=detections,
-            weights_available=weights_ok,
+            weights_available=yolo_ready,
             boom_id=boom_id,
             roi_normalized=roi_normalized,
             calibration_factor=calibration_factor,
@@ -271,14 +300,14 @@ class VisionEngine:
             frame=proc_frame,
             detections=detections,
             boom_fill=boom_fill,
-            weights_available=weights_ok,
+            weights_available=yolo_ready,
         )
 
         return FrameAnalysisResult(
             width=width,
             height=height,
             model_status=model_status,
-            weights_available=weights_ok,
+            weights_available=yolo_ready,
             setup_instructions=self.setup_instructions(),
             tracker_mode=tracker_mode,
             detections=detections,
