@@ -1,0 +1,52 @@
+name: Sync FastAPI Backend to Hugging Face Space
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/sync-hf-space.yml"
+
+jobs:
+  sync_backend:
+    # Only runs after user adds HF_SPACE_ID variable and HF_TOKEN secret in GitHub Settings
+    if: ${{ vars.HF_SPACE_ID != '' && secrets.HF_TOKEN != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare Hugging Face Space folder
+        run: |
+          mkdir -p hf_space
+          cp -r apps/api/app hf_space/app
+          cp -r apps/api/tests hf_space/tests
+          cp apps/api/requirements.txt hf_space/requirements.txt
+          cp apps/api/Dockerfile hf_space/Dockerfile
+          printf '%s\n' \
+            '---' \
+            'title: TideLoop OS 2.0 API' \
+            'emoji: 🌊' \
+            'colorFrom: cyan' \
+            'colorTo: blue' \
+            'sdk: docker' \
+            'app_port: 7860' \
+            'pinned: false' \
+            '---' \
+            '' \
+            'TideLoop OS 2.0 (SEA_CURE) FastAPI Backend Service.' \
+            > hf_space/README.md
+
+      - name: Push backend directory to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
+        run: |
+          cd hf_space
+          git init -b main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Sync TideLoop OS 2.0 API from GitHub"
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE_ID}" main

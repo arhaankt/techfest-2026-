@@ -599,6 +599,14 @@ def save_analysis(
     annotated_name = f"{analysis_id}.jpg"
     annotated_path = analyses_dir / annotated_name
     cv2.imwrite(str(annotated_path), result.annotated_frame)
+    from app.core.media_storage import backup_file_to_cloud
+
+    backup_file_to_cloud(
+        settings,
+        object_path=f"vision_uploads/analyses/{annotated_name}",
+        local_file_path=annotated_path,
+        content_type="image/jpeg",
+    )
 
     record = DetectionAnalysisRecord(
         id=analysis_id,
@@ -682,8 +690,22 @@ def create_cleanup_record(
     before_name = f"{record_id}_before{safe_before_ext}"
     after_name = f"{record_id}_after{safe_after_ext}"
 
-    Path(cleanup_dir / before_name).write_bytes(before_bytes)
-    Path(cleanup_dir / after_name).write_bytes(after_bytes)
+    before_path = Path(cleanup_dir / before_name)
+    after_path = Path(cleanup_dir / after_name)
+    before_path.write_bytes(before_bytes)
+    after_path.write_bytes(after_bytes)
+    from app.core.media_storage import backup_file_to_cloud
+
+    backup_file_to_cloud(
+        settings,
+        object_path=f"vision_uploads/cleanup/{before_name}",
+        local_file_path=before_path,
+    )
+    backup_file_to_cloud(
+        settings,
+        object_path=f"vision_uploads/cleanup/{after_name}",
+        local_file_path=after_path,
+    )
 
     now = _utc_now_iso()
     record = CleanupRecord(

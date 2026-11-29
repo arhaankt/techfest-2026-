@@ -139,7 +139,16 @@ def analyze_recorded_mp4(
                 )
                 tracker_mode_used = res.tracker_mode
                 ann_name = f"{vid_id}_f{frame_idx}.jpg"
-                cv2.imwrite(str(analyses_dir / ann_name), res.annotated_frame)
+                ann_path = analyses_dir / ann_name
+                cv2.imwrite(str(ann_path), res.annotated_frame)
+                from app.core.media_storage import backup_file_to_cloud
+
+                backup_file_to_cloud(
+                    settings,
+                    object_path=f"vision_uploads/analyses/{ann_name}",
+                    local_file_path=ann_path,
+                    content_type="image/jpeg",
+                )
 
                 total_detections += len(res.detections)
                 for d in res.detections:
@@ -175,6 +184,15 @@ def analyze_recorded_mp4(
         raise
     else:
         cap.release()
+
+    from app.core.media_storage import backup_file_to_cloud
+
+    backup_file_to_cloud(
+        settings,
+        object_path=f"vision_uploads/videos/{video_filename}",
+        local_file_path=video_path,
+        content_type="video/mp4",
+    )
 
     max_cov = round(max(coverages), 2) if coverages else None
     avg_cov = round(sum(coverages) / len(coverages), 2) if coverages else None

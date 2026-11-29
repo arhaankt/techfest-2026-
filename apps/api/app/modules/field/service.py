@@ -179,7 +179,16 @@ def create_field_submission(
 
     storage_dir = settings.resolve_field_uploads_dir()
     filename = f"{sub_id}{ext}"
-    Path(storage_dir / filename).write_bytes(raw_bytes)
+    local_image_path = Path(storage_dir / filename)
+    local_image_path.write_bytes(raw_bytes)
+    from app.core.media_storage import backup_file_to_cloud
+
+    backup_file_to_cloud(
+        settings,
+        object_path=f"field_uploads/{filename}",
+        local_file_path=local_image_path,
+        content_type=mime,
+    )
 
     if run_ai:
         ai_analysis = analyze_waste_with_gemini(raw_bytes, mime, settings)

@@ -176,5 +176,13 @@ def serve_field_upload(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename.")
     target = settings.resolve_field_uploads_dir() / safe_name
     if not target.is_file():
+        from app.core.media_storage import restore_file_from_cloud
+
+        restore_file_from_cloud(
+            settings,
+            object_path=f"field_uploads/{safe_name}",
+            local_file_path=target,
+        )
+    if not target.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Field image not found.")
     return FileResponse(target)

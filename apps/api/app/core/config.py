@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -64,6 +65,11 @@ class Settings(BaseSettings):
     alert_telegram_cooldown_seconds: int = 900
     alert_rate_limit_max_per_minute: int = 15
 
+    # Optional Free Cloud Object Storage (Supabase Storage REST API) for Ephemeral Containers
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "tideloop-media"
+
     model_config = SettingsConfigDict(
         env_file=(
             str(Path(__file__).resolve().parents[2] / ".env"),
@@ -74,10 +80,34 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Accept postgres:// or postgresql:// URLs and route them to SQLAlchemy psycopg v3 driver."""
+        cleaned = (value or "").strip()
+        if cleaned.startswith("postgres://"):
+            return "postgresql+psycopg://" + cleaned.removeprefix("postgres://")
+        if cleaned.startswith("postgresql://"):
+            return "postgresql+psycopg://" + cleaned.removeprefix("postgresql://")
+        return cleaned
+
+    @property
+    def supabase_storage_configured(self) -> bool:
+        """Return True when Supabase Storage object persistence credentials are set."""
+        return bool(
+            self.supabase_url.strip()
+            and self.supabase_service_role_key.strip()
+            and self.supabase_storage_bucket.strip()
+        )
+
     @property
     def cors_origin_list(self) -> list[str]:
-        """Parse comma-separated CORS origins into a clean list."""
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        """Parse comma-separated CORS origins and strip trailing slashes to prevent browser mismatches."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
 
     @property
     def is_sqlite(self) -> bool:
