@@ -9,10 +9,19 @@ export type ReadinessStatus =
   | "UNAVAILABLE"
   | "PENDING HARDWARE";
 
+export type HealthStatusTag =
+  | "LIVE"
+  | "RECORDED"
+  | "AI ESTIMATE"
+  | "SIMULATED"
+  | "UNAVAILABLE"
+  | "PENDING HARDWARE";
+
 export interface ReadinessComponent {
   key: string;
   name: string;
   status: ReadinessStatus;
+  health_status_tag: HealthStatusTag;
   provenance_label: string;
   detail: string;
   target_section: string;
@@ -39,6 +48,7 @@ export interface TechfestReadinessResponse {
   connected_rtsp_count: number;
   not_configured_rtsp_count: number;
   active_mobile_sessions: number;
+  health_status_counts: Record<HealthStatusTag, number>;
   components: ReadinessComponent[];
   deployment_checklist: DeploymentChecklistItem[];
 }

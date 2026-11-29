@@ -14,6 +14,15 @@ ReadinessStatus = Literal[
     "PENDING HARDWARE",
 ]
 
+HealthStatusTag = Literal[
+    "LIVE",
+    "RECORDED",
+    "AI ESTIMATE",
+    "SIMULATED",
+    "UNAVAILABLE",
+    "PENDING HARDWARE",
+]
+
 
 class ReadinessComponent(BaseModel):
     """Truthful operational readiness entry for a single TideLoop subsystem."""
@@ -21,6 +30,7 @@ class ReadinessComponent(BaseModel):
     key: str
     name: str
     status: ReadinessStatus
+    health_status_tag: HealthStatusTag
     provenance_label: str
     detail: str
     target_section: str
@@ -51,6 +61,7 @@ class TechfestReadinessResponse(BaseModel):
     connected_rtsp_count: int
     not_configured_rtsp_count: int
     active_mobile_sessions: int
+    health_status_counts: dict[HealthStatusTag, int] = {}
     components: list[ReadinessComponent]
     deployment_checklist: list[DeploymentChecklistItem]
 

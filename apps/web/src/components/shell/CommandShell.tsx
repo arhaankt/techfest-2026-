@@ -40,6 +40,8 @@ interface CommandShellProps {
   onToggleMonsoon: () => void;
   demoMode?: boolean;
   onToggleDemoMode?: () => void;
+  presentationMode?: boolean;
+  onTogglePresentationMode?: () => void;
   snapshot: HealthCheckSnapshot;
   onRefreshHealth: () => void;
   notifications: ActivityItem[];
@@ -71,6 +73,8 @@ export function CommandShell({
   onToggleMonsoon,
   demoMode = false,
   onToggleDemoMode,
+  presentationMode = false,
+  onTogglePresentationMode,
   snapshot,
   onRefreshHealth,
   notifications,
@@ -224,11 +228,17 @@ export function CommandShell({
 
   return (
     <div className="tideloop-grid-bg min-h-dvh bg-[#0B1120] text-slate-100">
-      <div className="mx-auto grid min-h-dvh max-w-[1600px] lg:grid-cols-[264px_1fr]">
-        {/* Desktop Sidebar */}
-        <aside className="hidden border-r border-slate-800/80 bg-[#0B1120]/95 backdrop-blur-md lg:block">
-          <div className="sticky top-0 h-dvh">{sidebarContent}</div>
-        </aside>
+      <div
+        className={`mx-auto grid min-h-dvh ${
+          presentationMode ? "max-w-full grid-cols-1" : "max-w-[1600px] lg:grid-cols-[264px_1fr]"
+        }`}
+      >
+        {/* Desktop Sidebar (hidden in full-screen presentation mode for clean projection) */}
+        {!presentationMode && (
+          <aside className="hidden border-r border-slate-800/80 bg-[#0B1120]/95 backdrop-blur-md lg:block">
+            <div className="sticky top-0 h-dvh">{sidebarContent}</div>
+          </aside>
+        )}
 
         {/* Mobile Drawer Overlay */}
         {mobileDrawerOpen && (
@@ -330,6 +340,20 @@ export function CommandShell({
                   >
                     <LayersIcon className="h-3.5 w-3.5 text-cyan-300" />
                     <span>Demo Mode: {demoMode ? "ON" : "OFF"}</span>
+                  </button>
+                )}
+
+                {onTogglePresentationMode && (
+                  <button
+                    type="button"
+                    onClick={onTogglePresentationMode}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      presentationMode
+                        ? "border-teal-400/60 bg-teal-500/20 text-teal-100"
+                        : "border-indigo-400/40 bg-indigo-500/15 text-indigo-100 hover:bg-indigo-500/25"
+                    }`}
+                  >
+                    <span>{presentationMode ? "Exit Fullscreen" : "Full-Screen Present"}</span>
                   </button>
                 )}
 

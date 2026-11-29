@@ -255,9 +255,14 @@ class RecordedVideoAnalysisResponse(BaseModel):
     tracker_mode: str
     supported_classes: list[str] = []
     total_detections: int
+    class_counts: dict[str, int] = {}
     unique_track_ids: list[int] = []
     max_boom_coverage_pct: float | None = None
     avg_boom_coverage_pct: float | None = None
+    processing_duration_seconds: float | None = None
+    clip_role: Literal["general", "before_cleanup", "after_cleanup"] = "general"
+    source_context: str | None = None
+    recorded_date: str | None = None
     is_mass_estimate: bool = False
     calibration_note: str
     frame_results: list[RecordedVideoFrameResult] = []

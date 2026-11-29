@@ -5,7 +5,9 @@ from __future__ import annotations
 import csv
 import io
 import json
+import time
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,8 +43,17 @@ def analyze_recorded_mp4(
     calibration_factor: float = 1.0,
     use_bytetrack: bool = True,
     emit_alert: bool = False,
+    clip_role: str = "general",
+    source_context: str | None = None,
+    recorded_date: str | None = None,
 ) -> RecordedVideoAnalysisResponse:
     """Validate an uploaded MP4, sample frames at sample_fps, run YOLO+ByteTrack, and persist results."""
+    t_proc_start = time.perf_counter()
+    normalized_role = (
+        clip_role if clip_role in {"general", "before_cleanup", "after_cleanup"} else "general"
+    )
+    cleaned_source = (source_context or "").strip()[:160] or None
+    cleaned_date = (recorded_date or "").strip()[:64] or None
     if not raw_bytes:
         raise ValueError("Uploaded MP4 file is empty.")
     if len(raw_bytes) > settings.vision_max_video_bytes:
@@ -167,6 +178,7 @@ def analyze_recorded_mp4(
 
     max_cov = round(max(coverages), 2) if coverages else None
     avg_cov = round(sum(coverages) / len(coverages), 2) if coverages else None
+    proc_duration = round(max(0.001, time.perf_counter() - t_proc_start), 3)
     now_iso = _utc_now_iso()
 
     record = RecordedVideoAnalysisRecord(
@@ -192,6 +204,10 @@ def analyze_recorded_mp4(
         unique_track_ids_json=json.dumps(sorted(unique_tracks)),
         max_boom_coverage_pct=max_cov,
         avg_boom_coverage_pct=avg_cov,
+        processing_duration_seconds=proc_duration,
+        clip_role=normalized_role,
+        source_context=cleaned_source,
+        recorded_date=cleaned_date,
         frame_results_json=json.dumps([f.model_dump() for f in frame_results]),
         created_at=now_iso,
     )
@@ -236,6 +252,13 @@ def _video_record_to_schema(record: RecordedVideoAnalysisRecord) -> RecordedVide
         )
         for item in raw_frames
     ]
+    counts: Counter[str] = Counter()
+    for fr in frames:
+        for det in fr.detections:
+            counts[det.label] += 1
+    sorted_class_counts = dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    raw_role = getattr(record, "clip_role", None) or "general"
+    role = raw_role if raw_role in {"general", "before_cleanup", "after_cleanup"} else "general"
     return RecordedVideoAnalysisResponse(
         id=record.id,
         source_label="RECORDED VIDEO ANALYSIS",
@@ -258,9 +281,14 @@ def _video_record_to_schema(record: RecordedVideoAnalysisRecord) -> RecordedVide
         tracker_mode=record.tracker_mode,
         supported_classes=json.loads(record.supported_classes_json or "[]"),
         total_detections=record.total_detections,
+        class_counts=sorted_class_counts,
         unique_track_ids=json.loads(record.unique_track_ids_json or "[]"),
         max_boom_coverage_pct=record.max_boom_coverage_pct,
         avg_boom_coverage_pct=record.avg_boom_coverage_pct,
+        processing_duration_seconds=getattr(record, "processing_duration_seconds", None),
+        clip_role=role,  # type: ignore[arg-type]
+        source_context=getattr(record, "source_context", None),
+        recorded_date=getattr(record, "recorded_date", None),
         is_mass_estimate=False,
         calibration_note=BOOM_CALIBRATION_NOTE,
         frame_results=frames,
@@ -282,13 +310,18 @@ def get_recorded_video_detail(db: Session, video_id: str) -> RecordedVideoAnalys
 
 
 def export_recorded_video_csv(view: RecordedVideoAnalysisResponse) -> str:
-    """Serialize recorded video frame detections and CV ROI coverage to CSV."""
+    """Serialize recorded video frame detections, class counts, timing, and CV ROI coverage to CSV."""
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
         [
             "video_id",
             "source_label",
+            "clip_role",
+            "source_context",
+            "recorded_date",
+            "processing_duration_seconds",
+            "class_counts_json",
             "filename",
             "city",
             "boom_id",
@@ -301,6 +334,7 @@ def export_recorded_video_csv(view: RecordedVideoAnalysisResponse) -> str:
             "is_mass_estimate",
         ]
     )
+    class_counts_str = json.dumps(view.class_counts)
     for fr in view.frame_results:
         summary = "; ".join(
             f"{d.label}({d.confidence:.2f}"
@@ -312,6 +346,11 @@ def export_recorded_video_csv(view: RecordedVideoAnalysisResponse) -> str:
             [
                 view.id,
                 view.source_label,
+                view.clip_role,
+                view.source_context or "",
+                view.recorded_date or view.created_at,
+                view.processing_duration_seconds if view.processing_duration_seconds is not None else "",
+                class_counts_str,
                 view.filename,
                 view.city,
                 view.boom_id or "",

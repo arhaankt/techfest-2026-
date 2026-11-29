@@ -46,9 +46,23 @@ def test_stage11_readiness_honesty_and_no_secret_leaks(tmp_path: Path) -> None:
 
         by_key = {c["key"]: c for c in body["components"]}
         assert by_key["rtsp_cameras"]["status"] == "PENDING HARDWARE"
+        assert by_key["rtsp_cameras"]["health_status_tag"] == "PENDING HARDWARE"
         assert by_key["yolo_model"]["status"] == "PENDING HARDWARE"
+        assert by_key["yolo_model"]["health_status_tag"] == "UNAVAILABLE"
         assert by_key["recorded_video"]["status"] == "AVAILABLE"
+        assert by_key["recorded_video"]["health_status_tag"] == "RECORDED"
         assert by_key["gis_routing"]["status"] == "SIMULATED"
+        assert by_key["gis_routing"]["health_status_tag"] == "SIMULATED"
+        assert by_key["environment_weather"]["health_status_tag"] == "LIVE"
+        assert by_key["field_gemini"]["health_status_tag"] == "AI ESTIMATE"
+        assert set(body["health_status_counts"].keys()) == {
+            "LIVE",
+            "RECORDED",
+            "AI ESTIMATE",
+            "SIMULATED",
+            "UNAVAILABLE",
+            "PENDING HARDWARE",
+        }
 
 
 def test_stage11_sample_video_generation_and_real_cv_pipeline(tmp_path: Path) -> None:

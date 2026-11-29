@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.router import api_router
@@ -15,11 +17,30 @@ from app.modules.vision.mobile_stream import MobileCameraManager
 from app.modules.vision.stream_manager import RtspStreamManager
 
 
+def _ensure_additive_columns(db_engine: Engine) -> None:
+    """Safely add additive columns to pre-existing SQLite/PostgreSQL tables without dropping data."""
+    inspector = inspect(db_engine)
+    if "vision_recorded_videos" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("vision_recorded_videos")}
+    alter_stmts = [
+        ("processing_duration_seconds", "ALTER TABLE vision_recorded_videos ADD COLUMN processing_duration_seconds FLOAT"),
+        ("clip_role", "ALTER TABLE vision_recorded_videos ADD COLUMN clip_role VARCHAR(32) NOT NULL DEFAULT 'general'"),
+        ("source_context", "ALTER TABLE vision_recorded_videos ADD COLUMN source_context VARCHAR(160)"),
+        ("recorded_date", "ALTER TABLE vision_recorded_videos ADD COLUMN recorded_date VARCHAR(64)"),
+    ]
+    with db_engine.begin() as conn:
+        for col_name, stmt in alter_stmts:
+            if col_name not in existing:
+                conn.execute(text(stmt))
+
+
 def create_app(custom_settings: Settings | None = None) -> FastAPI:
     """Construct and configure the TideLoop OS 2.0 FastAPI application."""
     settings = custom_settings or get_settings()
     db_engine = build_engine(settings)
     Base.metadata.create_all(bind=db_engine)
+    _ensure_additive_columns(db_engine)
     session_factory = sessionmaker(
         bind=db_engine,
         autocommit=False,

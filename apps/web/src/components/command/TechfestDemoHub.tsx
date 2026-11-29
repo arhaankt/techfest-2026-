@@ -7,6 +7,7 @@ import type { CommandNavSection } from "@/components/shell/CommandShell";
 import {
   fetchTechfestReadiness,
   runDemoSampleVideo,
+  type HealthStatusTag,
   type ReadinessStatus,
   type TechfestReadinessResponse,
 } from "@/services/api/demo";
@@ -15,7 +16,9 @@ import { verifyEprLedger, type EprLedgerVerificationResult } from "@/services/ap
 interface TechfestDemoHubProps {
   city: CityId;
   demoMode: boolean;
+  presentationMode?: boolean;
   onToggleDemoMode: () => void;
+  onTogglePresentationMode?: () => void;
   onNavigateSection: (section: CommandNavSection) => void;
 }
 
@@ -29,10 +32,30 @@ const STATUS_BADGE_CLASS: Record<ReadinessStatus, string> = {
   "PENDING HARDWARE": "border-rose-400/45 bg-rose-950/50 text-rose-200",
 };
 
+const HEALTH_TAG_ORDER: HealthStatusTag[] = [
+  "LIVE",
+  "RECORDED",
+  "AI ESTIMATE",
+  "SIMULATED",
+  "UNAVAILABLE",
+  "PENDING HARDWARE",
+];
+
+const HEALTH_TAG_CLASS: Record<HealthStatusTag, string> = {
+  LIVE: "border-emerald-400/55 bg-emerald-500/15 text-emerald-200",
+  RECORDED: "border-cyan-400/55 bg-cyan-500/15 text-cyan-200",
+  "AI ESTIMATE": "border-indigo-400/55 bg-indigo-500/15 text-indigo-200",
+  SIMULATED: "border-amber-400/55 bg-amber-500/15 text-amber-200",
+  UNAVAILABLE: "border-slate-600 bg-slate-800/80 text-slate-300",
+  "PENDING HARDWARE": "border-rose-400/55 bg-rose-950/55 text-rose-200",
+};
+
 export function TechfestDemoHub({
   city,
   demoMode,
+  presentationMode = false,
   onToggleDemoMode,
+  onTogglePresentationMode,
   onNavigateSection,
 }: TechfestDemoHubProps) {
   const [subTab, setSubTab] = useState<DemoSubTab>("walkthrough");
@@ -122,6 +145,19 @@ export function TechfestDemoHub({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onTogglePresentationMode && (
+              <button
+                type="button"
+                onClick={onTogglePresentationMode}
+                className={`rounded-xl border px-3.5 py-2 font-semibold transition ${
+                  presentationMode
+                    ? "border-teal-400/60 bg-teal-500/20 text-teal-100"
+                    : "border-indigo-400/50 bg-indigo-500/20 text-indigo-100 hover:bg-indigo-500/30"
+                }`}
+              >
+                {presentationMode ? "Exit Full-Screen Presentation" : "Launch Full-Screen Presentation"}
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleDemoMode}
@@ -378,9 +414,38 @@ export function TechfestDemoHub({
         </section>
       )}
 
-      {/* TAB 2: SYSTEM READINESS PANEL */}
+      {/* TAB 2: SYSTEM READINESS & HEALTH REPORT */}
       {subTab === "readiness" && (
         <div className="space-y-4">
+          {/* 6-Status System Health Provenance Summary */}
+          <section className="rounded-2xl border border-slate-800/90 bg-[#0F172A]/95 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-300">
+                  System Health &amp; Truthfulness Report (6 Canonical Provenance Statuses)
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  Accurately distinguishes live feeds, prerecorded clips, AI estimates, simulations, unconfigured keys, and pending field hardware.
+                </p>
+              </div>
+              {readiness?.generated_at && (
+                <span className="font-mono text-[10px] text-slate-400">
+                  Checked: {new Date(readiness.generated_at).toLocaleString()}
+                </span>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {HEALTH_TAG_ORDER.map((tag) => (
+                <span
+                  key={tag}
+                  className={`rounded-full border px-3 py-1 font-mono text-[10px] font-bold ${HEALTH_TAG_CLASS[tag]}`}
+                >
+                  {tag}: {readiness?.health_status_counts?.[tag] ?? 0}
+                </span>
+              ))}
+            </div>
+          </section>
+
           <section className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {(readiness?.components ?? []).map((comp) => (
               <article
@@ -390,13 +455,23 @@ export function TechfestDemoHub({
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold text-slate-100">{comp.name}</h3>
-                    <span
-                      className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${
-                        STATUS_BADGE_CLASS[comp.status]
-                      }`}
-                    >
-                      {comp.status}
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                          HEALTH_TAG_CLASS[comp.health_status_tag] ??
+                          STATUS_BADGE_CLASS[comp.status]
+                        }`}
+                      >
+                        {comp.health_status_tag}
+                      </span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                          STATUS_BADGE_CLASS[comp.status]
+                        }`}
+                      >
+                        {comp.status}
+                      </span>
+                    </div>
                   </div>
                   <p className="mt-1 font-mono text-[10px] text-cyan-300">
                     Label: {comp.provenance_label}

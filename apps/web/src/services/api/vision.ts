@@ -351,6 +351,8 @@ export interface RecordedVideoFrameResult {
   annotated_image_url: string | null;
 }
 
+export type VideoClipRole = "general" | "before_cleanup" | "after_cleanup";
+
 export interface RecordedVideoAnalysisResponse {
   id: string;
   source_label: "RECORDED VIDEO ANALYSIS";
@@ -373,9 +375,14 @@ export interface RecordedVideoAnalysisResponse {
   tracker_mode: string;
   supported_classes: string[];
   total_detections: number;
+  class_counts: Record<string, number>;
   unique_track_ids: number[];
   max_boom_coverage_pct: number | null;
   avg_boom_coverage_pct: number | null;
+  processing_duration_seconds: number | null;
+  clip_role: VideoClipRole;
+  source_context: string | null;
+  recorded_date: string | null;
   is_mass_estimate: boolean;
   calibration_note: string;
   frame_results: RecordedVideoFrameResult[];
@@ -391,6 +398,9 @@ export async function analyzeRecordedVideo(params: {
   calibrationFactor?: number;
   useBytetrack?: boolean;
   emitAlert?: boolean;
+  clipRole?: VideoClipRole;
+  sourceContext?: string;
+  recordedDate?: string;
 }): Promise<RecordedVideoAnalysisResponse> {
   const formData = new FormData();
   formData.append("file", params.file);
@@ -401,6 +411,9 @@ export async function analyzeRecordedVideo(params: {
   formData.append("calibration_factor", String(params.calibrationFactor ?? 1.0));
   formData.append("use_bytetrack", params.useBytetrack === false ? "false" : "true");
   formData.append("emit_alert", params.emitAlert ? "true" : "false");
+  if (params.clipRole) formData.append("clip_role", params.clipRole);
+  if (params.sourceContext) formData.append("source_context", params.sourceContext);
+  if (params.recordedDate) formData.append("recorded_date", params.recordedDate);
 
   const response = await fetch(`${getApiBaseUrl()}/api/v1/vision/videos/analyze`, {
     method: "POST",

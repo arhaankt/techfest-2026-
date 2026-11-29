@@ -129,8 +129,12 @@ class VisionEngine:
             has_custom_waste = any(any(t in cls for t in plastic_specific_terms) for cls in lowered)
             has_bottle_only = "bottle" in lowered and not has_custom_waste
 
+            device_label = self._get_inference_device().upper()
             if has_custom_waste:
-                note = f"Loaded custom waste-capable model with {len(classes)} supported classes."
+                note = (
+                    f"Loaded custom waste detection model ({len(classes)} classes) on {device_label}: "
+                    f"{', '.join(classes[:12])}. Detects these trained waste classes only (NOT Indian EPR polymer Cat I/II/III; general waste weights may misclassify turbid river foam/reflections)."
+                )
             elif has_bottle_only:
                 note = (
                     "Generic COCO-style model loaded (detects classes such as 'bottle'/'cup', NOT polymer "
@@ -157,6 +161,18 @@ class VisionEngine:
                 "supports_waste_detection": False,
                 "plastic_support_note": f"Model file failed to load cleanly: {type(exc).__name__}.",
             }
+
+    @staticmethod
+    def _get_inference_device() -> str:
+        """Select CUDA GPU 0 only when available; default safely to CPU inference."""
+        try:
+            import torch
+
+            if torch.cuda.is_available() and torch.cuda.device_count() > 0:
+                return "0"
+        except Exception:
+            pass
+        return "cpu"
 
     def _get_model(self) -> Any | None:
         if not self.weights_exist() or not self.ultralytics_installed():
@@ -217,12 +233,14 @@ class VisionEngine:
             model = self._get_model()
             model_status = "ready"
             if model is not None:
+                device = self._get_inference_device()
                 if use_bytetrack and self.bytetrack_supported():
                     results = model.track(
                         source=proc_frame,
                         conf=self._settings.yolo_confidence_threshold,
                         tracker=self._settings.vision_tracker_config,
                         persist=persist_tracks,
+                        device=device,
                         verbose=False,
                     )
                     tracker_mode = "bytetrack"
@@ -230,6 +248,7 @@ class VisionEngine:
                     results = model.predict(
                         source=proc_frame,
                         conf=self._settings.yolo_confidence_threshold,
+                        device=device,
                         verbose=False,
                     )
                     tracker_mode = "yolo_single_frame"
@@ -401,18 +420,40 @@ class VisionEngine:
             cv2.LINE_AA,
         )
 
-        for det in detections:
+        palette = [
+            (212, 188, 6),    # cyan-teal
+            (85, 205, 250),   # amber-gold
+            (185, 240, 95),   # mint
+            (245, 165, 90),   # sky
+            (130, 145, 250),  # coral
+            (225, 130, 210),  # violet
+        ]
+        for idx, det in enumerate(detections):
             x1, y1, x2, y2 = [int(round(v)) for v in det.bbox_xyxy]
-            cv2.rectangle(canvas, (x1, y1), (x2, y2), (191, 212, 45), 2)
-            track_suffix = f" #{det.track_id}" if det.track_id is not None else ""
-            caption = f"{det.label}{track_suffix} {det.confidence:.2f}"
+            x1 = max(0, min(width - 1, x1))
+            y1 = max(0, min(height - 1, y1))
+            x2 = max(x1 + 1, min(width, x2))
+            y2 = max(y1 + 1, min(height, y2))
+            color = palette[sum(ord(ch) for ch in det.label) % len(palette) if det.label else idx % len(palette)]
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+            track_suffix = f"#{det.track_id} " if det.track_id is not None else ""
+            pct = int(round(det.confidence * 100))
+            caption = f"{det.label} {track_suffix}{pct}%"
+            (tw, th), baseline = cv2.getTextSize(caption, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+            pad_x, pad_y = 5, 4
+            pill_h = th + baseline + pad_y * 2
+            # Place pill cleanly above box, or inside top-left if box touches upper border
+            pill_y2 = y1 if y1 >= pill_h + 2 else min(height, y1 + pill_h)
+            pill_y1 = max(0, pill_y2 - pill_h)
+            pill_x2 = min(width, x1 + tw + pad_x * 2)
+            cv2.rectangle(canvas, (x1, pill_y1), (pill_x2, pill_y2), color, -1)
             cv2.putText(
                 canvas,
                 caption,
-                (x1, max(18, y1 - 6)),
+                (x1 + pad_x, max(th + 2, pill_y2 - baseline - pad_y + 1)),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
-                (191, 212, 45),
+                (12, 18, 28),
                 1,
                 cv2.LINE_AA,
             )

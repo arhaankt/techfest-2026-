@@ -17,6 +17,7 @@ from app.modules.alerts.models import AlertRecord
 from app.modules.demo.schemas import (
     DemoSampleVideoResult,
     DeploymentChecklistItem,
+    HealthStatusTag,
     ReadinessComponent,
     TechfestReadinessResponse,
 )
@@ -75,6 +76,7 @@ def build_techfest_readiness(
             key="recorded_video",
             name="Recorded River Video Analysis (MP4)",
             status="AVAILABLE",
+            health_status_tag="RECORDED",
             provenance_label="RECORDED VIDEO ANALYSIS",
             detail=(
                 f"OpenCV {cv2.__version__} MP4 frame extractor active ({total_videos} analyzed clips stored). "
@@ -86,7 +88,8 @@ def build_techfest_readiness(
             key="yolo_model",
             name="YOLO Object Detection & ByteTrack",
             status="AVAILABLE" if weights_ok else "PENDING HARDWARE",
-            provenance_label="READY" if weights_ok else "DETECTION UNAVAILABLE",
+            health_status_tag="AI ESTIMATE" if weights_ok else "UNAVAILABLE",
+            provenance_label="READY (AI ESTIMATE)" if weights_ok else "DETECTION UNAVAILABLE",
             detail=str(model_caps["plastic_support_note"]),
             target_section="cctv",
         ),
@@ -94,11 +97,12 @@ def build_techfest_readiness(
             key="mobile_camera",
             name="Android Mobile Live Camera (WebSocket)",
             status="CONNECTED" if active_mobile > 0 else "AVAILABLE",
-            provenance_label="LIVE TEST CAMERA",
+            health_status_tag="LIVE" if active_mobile > 0 else "PENDING HARDWARE",
+            provenance_label="LIVE TEST CAMERA" if active_mobile > 0 else "PENDING HARDWARE",
             detail=(
                 f"{active_mobile} live mobile test camera(s) streaming."
                 if active_mobile > 0
-                else "Token-authenticated WebSocket endpoint ready for optional Android browser testing (/camera)."
+                else "Token-authenticated WebSocket endpoint ready; connect Android browser (/camera) for LIVE stream."
             ),
             target_section="cctv",
         ),
@@ -106,6 +110,7 @@ def build_techfest_readiness(
             key="rtsp_cameras",
             name="Municipal IP RTSP CCTV Fleet",
             status="CONNECTED" if connected_rtsp > 0 else "PENDING HARDWARE",
+            health_status_tag="LIVE" if connected_rtsp > 0 else "PENDING HARDWARE",
             provenance_label="LIVE CAMERA" if connected_rtsp > 0 else "NOT CONFIGURED",
             detail=(
                 f"{connected_rtsp} stream(s) actively decoded; {not_conf_cams} of {len(cameras)} camera slots unconfigured."
@@ -116,6 +121,7 @@ def build_techfest_readiness(
             key="field_gemini",
             name="Field Operations PWA & Gemini Vision",
             status="CONNECTED" if gemini_ok else "UNAVAILABLE",
+            health_status_tag="AI ESTIMATE" if gemini_ok else "UNAVAILABLE",
             provenance_label="AI ESTIMATE / MANUALLY CONFIRMED" if gemini_ok else "UNAVAILABLE",
             detail=(
                 f"GEMINI_API_KEY configured (model: {settings.gemini_model}); {total_field} field submissions stored."
@@ -128,6 +134,7 @@ def build_techfest_readiness(
             key="epr_ledger",
             name="EPR Digital Ledger & SHA-256 Audit Chain",
             status="CONNECTED",
+            health_status_tag="LIVE",
             provenance_label=ledger_res.integrity_status,
             detail=(
                 f"{total_batches} batch(es) tracked in {settings.database_backend} DB. "
@@ -137,16 +144,27 @@ def build_techfest_readiness(
         ),
         ReadinessComponent(
             key="environment_weather",
-            name="Environmental Intelligence & Risk Engine",
+            name="Environmental Weather Proxy (Open-Meteo)",
             status="AVAILABLE",
-            provenance_label="LIVE + SIMULATED OVERRIDES",
-            detail="Live Open-Meteo proxy active; Mumbai tide sensor currently unconfigured (SIMULATED mode optional).",
+            health_status_tag="LIVE",
+            provenance_label="LIVE WEATHER PROXY",
+            detail="Live Open-Meteo weather query active for Mumbai and Jaipur hydrological baselines.",
+            target_section="risk",
+        ),
+        ReadinessComponent(
+            key="tide_and_simulation",
+            name="Mumbai Tide Sensor & Monsoon Simulator",
+            status="SIMULATED",
+            health_status_tag="SIMULATED",
+            provenance_label="SIMULATED / SCENARIO",
+            detail="No physical Mumbai tide sensor installed; tide profile and Monsoon Scenario overrides run in SIMULATED mode.",
             target_section="risk",
         ),
         ReadinessComponent(
             key="gis_routing",
             name="GIS Map & Waste Routing (Mumbai / Jaipur)",
             status="SIMULATED",
+            health_status_tag="SIMULATED",
             provenance_label="SIMULATED / DEMO",
             detail="React Leaflet + OSRM routing live over seeded M01–M04 / J01–J04 booms and UNVERIFIED demo facilities.",
             target_section="gis",
@@ -155,6 +173,7 @@ def build_techfest_readiness(
             key="telegram_alerts",
             name="Telegram Municipal Alert Dispatch",
             status="CONNECTED" if telegram_ok else "UNAVAILABLE",
+            health_status_tag="LIVE" if telegram_ok else "UNAVAILABLE",
             provenance_label="CONNECTED" if telegram_ok else "NOT CONFIGURED",
             detail=(
                 f"Telegram bot token & chat ID configured in backend .env ({total_alerts} alerts logged)."
@@ -164,6 +183,18 @@ def build_techfest_readiness(
             target_section="alerts",
         ),
     ]
+
+    all_tags: tuple[HealthStatusTag, ...] = (
+        "LIVE",
+        "RECORDED",
+        "AI ESTIMATE",
+        "SIMULATED",
+        "UNAVAILABLE",
+        "PENDING HARDWARE",
+    )
+    health_status_counts: dict[HealthStatusTag, int] = {
+        tag: sum(1 for c in components if c.health_status_tag == tag) for tag in all_tags
+    }
 
     checklist = [
         DeploymentChecklistItem(
@@ -210,6 +241,7 @@ def build_techfest_readiness(
         connected_rtsp_count=connected_rtsp,
         not_configured_rtsp_count=not_conf_cams,
         active_mobile_sessions=active_mobile,
+        health_status_counts=health_status_counts,
         components=components,
         deployment_checklist=checklist,
     )

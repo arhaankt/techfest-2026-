@@ -576,6 +576,9 @@ async def upload_and_analyze_video(
     calibration_factor: float = Form(default=1.0),
     use_bytetrack: bool = Form(default=True),
     emit_alert: bool = Form(default=False),
+    clip_role: Literal["general", "before_cleanup", "after_cleanup"] = Form(default="general"),
+    source_context: str | None = Form(default=None),
+    recorded_date: str | None = Form(default=None),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> RecordedVideoAnalysisResponse:
@@ -604,6 +607,9 @@ async def upload_and_analyze_video(
             calibration_factor=calibration_factor,
             use_bytetrack=use_bytetrack,
             emit_alert=emit_alert,
+            clip_role=clip_role,
+            source_context=source_context,
+            recorded_date=recorded_date,
         )
     except OverflowError as exc:
         raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=str(exc)) from exc
