@@ -5,14 +5,14 @@ import { ActivityFeedPanel } from "@/components/command/ActivityFeedPanel";
 import { AlertCentreSection } from "@/components/command/AlertCentreSection";
 import { CctvPanelGrid } from "@/components/command/CctvPanelGrid";
 import { CityEnvironmentPanel } from "@/components/command/CityEnvironmentPanel";
-import { CleanupRecordsPanel } from "@/components/command/CleanupRecordsPanel";
 import { EprLedgerPanel } from "@/components/command/EprLedgerPanel";
 import { FieldOperationsSection } from "@/components/command/FieldOperationsSection";
 import { GisBoomMap } from "@/components/command/GisBoomMap";
 import { KpiGrid } from "@/components/command/KpiGrid";
 import { RiskMonitorPanel } from "@/components/command/RiskMonitorPanel";
 import { SimulationControlsPanel } from "@/components/command/SimulationControlsPanel";
-import { VisionUploadAnalyzer } from "@/components/command/VisionUploadAnalyzer";
+import { TechfestDemoHub } from "@/components/command/TechfestDemoHub";
+import { UnifiedCctvSection } from "@/components/command/UnifiedCctvSection";
 import { WeatherPanel } from "@/components/command/WeatherPanel";
 import {
   CommandShell,
@@ -32,6 +32,7 @@ export default function CommandCentrePage() {
     useState<CommandNavSection>("dashboard");
   const [city, setCity] = useState<CityId>("mumbai");
   const [selectedBoomId, setSelectedBoomId] = useState<string | null>("M01");
+  const [demoMode, setDemoMode] = useState<boolean>(false);
 
   const { snapshot: healthSnapshot, refresh: refreshHealth } =
     useBackendHealth();
@@ -101,12 +102,51 @@ export default function CommandCentrePage() {
       onSelectCity={handleCityChange}
       monsoonActive={simulationActive}
       onToggleMonsoon={handleHeaderMonsoonToggle}
+      demoMode={demoMode}
+      onToggleDemoMode={() => setDemoMode((v) => !v)}
       snapshot={healthSnapshot}
       onRefreshHealth={refreshHealth}
       notifications={combinedNotifications}
       openAlertsCount={alertsCentre.alertList?.open_count ?? 0}
     >
       <div className="space-y-6">
+        {/* Techfest Demonstration Mode Banner */}
+        {demoMode && (
+          <section
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-400/50 bg-cyan-950/35 px-4 py-3 text-xs text-cyan-100"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="rounded-full border border-cyan-400/60 bg-cyan-500/25 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-100">
+                TECHFEST DEMO MODE
+              </span>
+              <span>
+                Guided live presentation active for{" "}
+                <strong>{city === "mumbai" ? "Mumbai" : "Jaipur"}</strong> — zero physical
+                cameras required. Sample/simulated sources stay explicitly labeled.
+              </span>
+            </div>
+            <div className="flex gap-2">
+              {activeSection !== "demo" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("demo")}
+                  className="rounded-lg border border-teal-400/50 bg-teal-500/20 px-3 py-1 font-semibold text-teal-100"
+                >
+                  Open Demo Walkthrough →
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDemoMode(false)}
+                className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1 font-semibold text-cyan-100"
+              >
+                Exit Demo Mode
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Simulation Mode Active Banner */}
         {simulationActive && (
           <section
@@ -208,6 +248,7 @@ export default function CommandCentrePage() {
                 city={city}
                 cameras={payload.cameras}
                 backendCameras={vision.cameras}
+                visionStatus={vision.status}
                 selectedBoomId={selectedBoomId}
                 onSelectBoom={setSelectedBoomId}
                 onOpenVisionWorkspace={() => setActiveSection("cctv")}
@@ -221,37 +262,16 @@ export default function CommandCentrePage() {
           </>
         )}
 
-        {/* Dedicated CCTV & AI Vision Workspace */}
+        {/* Dedicated Unified 3-Tab CCTV & AI Vision Workspace */}
         {activeSection === "cctv" && (
-          <div className="space-y-6">
-            <CctvPanelGrid
-              city={city}
-              cameras={payload.cameras}
-              backendCameras={vision.cameras}
-              selectedBoomId={selectedBoomId}
-              onSelectBoom={setSelectedBoomId}
-              expanded
-              onSaveRtspUrl={vision.saveCameraRtsp}
-              onProbeCamera={vision.probeCamera}
-              onAnalyzeCameraFrame={vision.analyzeCameraFrame}
-            />
-
-            <VisionUploadAnalyzer
-              visionStatus={vision.status}
-              cameras={vision.cameras}
-              booms={payload.booms}
-              latestAnalysis={vision.latestAnalysis ?? vision.analyses[0] ?? null}
-              backendAvailable={vision.backendAvailable}
-              onAnalyzeUpload={vision.runImageDetection}
-            />
-
-            <CleanupRecordsPanel
-              booms={payload.booms}
-              records={vision.cleanupRecords}
-              backendAvailable={vision.backendAvailable}
-              onCreateRecord={vision.addCleanupRecord}
-            />
-          </div>
+          <UnifiedCctvSection
+            city={city}
+            booms={payload.booms}
+            cameras={payload.cameras}
+            vision={vision}
+            selectedBoomId={selectedBoomId}
+            onSelectBoom={setSelectedBoomId}
+          />
         )}
 
         {/* Dedicated GIS Map & Smart Waste Routing View */}
@@ -344,6 +364,16 @@ export default function CommandCentrePage() {
             onTestTelegram={alertsCentre.runTelegramTest}
             onAcknowledge={alertsCentre.acknowledge}
             onResolve={alertsCentre.resolve}
+          />
+        )}
+
+        {/* Stage 11 Techfest Demo, Readiness & System Architecture View */}
+        {activeSection === "demo" && (
+          <TechfestDemoHub
+            city={city}
+            demoMode={demoMode}
+            onToggleDemoMode={() => setDemoMode((v) => !v)}
+            onNavigateSection={setActiveSection}
           />
         )}
       </div>

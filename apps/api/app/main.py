@@ -11,6 +11,8 @@ from app.api.router import api_router
 from app.api.routes.health import router as health_router
 from app.core.config import Settings, get_settings
 from app.core.database import Base, build_engine, get_db
+from app.modules.vision.mobile_stream import MobileCameraManager
+from app.modules.vision.stream_manager import RtspStreamManager
 
 
 def create_app(custom_settings: Settings | None = None) -> FastAPI:
@@ -24,6 +26,14 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         autoflush=False,
         class_=Session,
     )
+    stream_manager = RtspStreamManager(
+        settings=settings,
+        session_factory=session_factory,
+    )
+    mobile_manager = MobileCameraManager(
+        settings=settings,
+        session_factory=session_factory,
+    )
 
     def override_get_db() -> Generator[Session, None, None]:
         db = session_factory()
@@ -35,8 +45,12 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.db_engine = db_engine
+        application.state.stream_manager = stream_manager
+        application.state.mobile_manager = mobile_manager
         Base.metadata.create_all(bind=db_engine)
         yield
+        mobile_manager.shutdown_all()
+        stream_manager.shutdown_all()
         db_engine.dispose()
 
     application = FastAPI(
@@ -47,6 +61,9 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     )
 
     application.state.db_engine = db_engine
+    application.state.session_factory = session_factory
+    application.state.stream_manager = stream_manager
+    application.state.mobile_manager = mobile_manager
     application.dependency_overrides[get_settings] = lambda: settings
     application.dependency_overrides[get_db] = override_get_db
 

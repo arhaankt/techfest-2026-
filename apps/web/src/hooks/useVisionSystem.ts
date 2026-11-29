@@ -4,12 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import type { CityId } from "@/services/api/commandCentre";
 import {
   analyzeCameraRtspFrame,
+  connectCameraStream,
+  deleteCamera,
+  disconnectCameraStream,
   fetchCameras,
   fetchCleanupRecords,
   fetchRecentAnalyses,
   fetchVisionStatus,
   probeCameraStream,
   registerCamera,
+  toggleCameraAnalysis,
   updateCameraConfig,
   uploadCleanupRecord,
   uploadImageForDetection,
@@ -29,8 +33,10 @@ export function useVisionSystem(city: CityId) {
   const [backendAvailable, setBackendAvailable] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const [visionStatus, camList, recentList, cleanupList] = await Promise.all([
         fetchVisionStatus(),
@@ -46,13 +52,30 @@ export function useVisionSystem(city: CityId) {
     } catch {
       setBackendAvailable(false);
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [city]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const hasLiveOrTransitioning = cameras.some(
+    (c) =>
+      c.stream_active ||
+      c.realtime_state === "CONNECTING" ||
+      c.realtime_state === "RECONNECTING",
+  );
+
+  useEffect(() => {
+    if (!hasLiveOrTransitioning) return;
+    const timer = setInterval(() => {
+      void refresh(true);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [hasLiveOrTransitioning, refresh]);
 
   const runImageDetection = useCallback(
     async (
@@ -76,18 +99,31 @@ export function useVisionSystem(city: CityId) {
     [refresh],
   );
 
+  const updateCamera = useCallback(
+    async (
+      cameraId: string,
+      payload: Parameters<typeof updateCameraConfig>[1],
+    ) => {
+      const updated = await updateCameraConfig(cameraId, payload);
+      await refresh();
+      return updated;
+    },
+    [refresh],
+  );
+
   const addCamera = useCallback(
-    async (payload: {
-      id: string;
-      label: string;
-      sector: string;
-      city: CityId;
-      boom_id?: string;
-      rtsp_url?: string;
-    }) => {
+    async (payload: Parameters<typeof registerCamera>[0]) => {
       const created = await registerCamera(payload);
       await refresh();
       return created;
+    },
+    [refresh],
+  );
+
+  const removeCamera = useCallback(
+    async (cameraId: string) => {
+      await deleteCamera(cameraId);
+      await refresh();
     },
     [refresh],
   );
@@ -97,6 +133,33 @@ export function useVisionSystem(city: CityId) {
       const res = await probeCameraStream(cameraId);
       await refresh();
       return res;
+    },
+    [refresh],
+  );
+
+  const connectCamera = useCallback(
+    async (cameraId: string, startAnalysis = false) => {
+      const updated = await connectCameraStream(cameraId, startAnalysis);
+      await refresh(true);
+      return updated;
+    },
+    [refresh],
+  );
+
+  const disconnectCamera = useCallback(
+    async (cameraId: string) => {
+      const updated = await disconnectCameraStream(cameraId);
+      await refresh(true);
+      return updated;
+    },
+    [refresh],
+  );
+
+  const toggleAnalysis = useCallback(
+    async (cameraId: string, action: "start" | "stop") => {
+      const updated = await toggleCameraAnalysis(cameraId, action);
+      await refresh(true);
+      return updated;
     },
     [refresh],
   );
@@ -139,8 +202,13 @@ export function useVisionSystem(city: CityId) {
     refresh,
     runImageDetection,
     saveCameraRtsp,
+    updateCamera,
     addCamera,
+    removeCamera,
     probeCamera,
+    connectCamera,
+    disconnectCamera,
+    toggleAnalysis,
     analyzeCameraFrame,
     addCleanupRecord,
   };

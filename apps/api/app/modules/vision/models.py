@@ -21,8 +21,29 @@ class CameraConfigRecord(Base):
     last_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="Not Configured"
     )
+    realtime_state: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="NOT CONFIGURED"
+    )
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_checked_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_frame_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    inference_fps: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    inference_width: Mapped[int] = mapped_column(Integer, nullable=False, default=640)
+    roi_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[0.15, 0.35, 0.85, 0.85]"
+    )
+    roi_calibration_factor: Mapped[float] = mapped_column(
+        Float, nullable=False, default=1.0
+    )
+    alert_coverage_threshold_pct: Mapped[float] = mapped_column(
+        Float, nullable=False, default=80.0
+    )
+    waste_alert_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    is_test_stream: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
     updated_at: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
@@ -60,4 +81,35 @@ class CleanupRecord(Base):
     after_image_name: Mapped[str] = mapped_column(String(255), nullable=False)
     before_coverage_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     after_coverage_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class RecordedVideoAnalysisRecord(Base):
+    """Persisted recorded MP4 river/pollution video analysis run."""
+
+    __tablename__ = "vision_recorded_videos"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    city: Mapped[str] = mapped_column(String(32), nullable=False)
+    boom_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    video_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_seconds: Mapped[float] = mapped_column(Float, nullable=False)
+    video_fps: Mapped[float] = mapped_column(Float, nullable=False)
+    total_frames: Mapped[int] = mapped_column(Integer, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    sample_fps: Mapped[float] = mapped_column(Float, nullable=False)
+    frames_processed: Mapped[int] = mapped_column(Integer, nullable=False)
+    roi_json: Mapped[str] = mapped_column(Text, nullable=False)
+    roi_calibration_factor: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    model_status: Mapped[str] = mapped_column(String(64), nullable=False)
+    tracker_mode: Mapped[str] = mapped_column(String(64), nullable=False)
+    supported_classes_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    total_detections: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unique_track_ids_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    max_boom_coverage_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_boom_coverage_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    frame_results_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     created_at: Mapped[str] = mapped_column(String(64), nullable=False)

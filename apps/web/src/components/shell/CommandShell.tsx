@@ -17,6 +17,7 @@ import {
   MenuIcon,
   ShieldAlertIcon,
   SmartphoneIcon,
+  LayersIcon,
   TideLoopMark,
 } from "@/components/ui/Icons";
 
@@ -27,7 +28,8 @@ export type CommandNavSection =
   | "risk"
   | "epr"
   | "field"
-  | "alerts";
+  | "alerts"
+  | "demo";
 
 interface CommandShellProps {
   activeSection: CommandNavSection;
@@ -36,6 +38,8 @@ interface CommandShellProps {
   onSelectCity: (city: CityId) => void;
   monsoonActive: boolean;
   onToggleMonsoon: () => void;
+  demoMode?: boolean;
+  onToggleDemoMode?: () => void;
   snapshot: HealthCheckSnapshot;
   onRefreshHealth: () => void;
   notifications: ActivityItem[];
@@ -55,6 +59,7 @@ const NAV_ITEMS: {
   { id: "epr", label: "EPR Ledger", icon: LedgerIcon },
   { id: "field", label: "Field Operations", icon: SmartphoneIcon },
   { id: "alerts", label: "Alert Centre", icon: BellIcon },
+  { id: "demo", label: "Techfest Demo", icon: LayersIcon },
 ];
 
 export function CommandShell({
@@ -64,6 +69,8 @@ export function CommandShell({
   onSelectCity,
   monsoonActive,
   onToggleMonsoon,
+  demoMode = false,
+  onToggleDemoMode,
   snapshot,
   onRefreshHealth,
   notifications,
@@ -168,20 +175,31 @@ export function CommandShell({
             );
           })}
 
-          <div className="pt-2">
-            <p className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-              Field Interface
+          <div className="space-y-1.5 pt-2">
+            <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+              Mobile Interfaces
             </p>
             <Link
               href="/field"
               onClick={() => setMobileDrawerOpen(false)}
-              className="flex w-full items-center justify-between rounded-xl border border-teal-400/25 bg-teal-500/10 px-3 py-2.5 text-sm font-medium text-teal-100 transition hover:border-teal-400/50 hover:bg-teal-500/15"
+              className="flex w-full items-center justify-between rounded-xl border border-teal-400/25 bg-teal-500/10 px-3 py-2 text-sm font-medium text-teal-100 transition hover:border-teal-400/50 hover:bg-teal-500/15"
             >
               <span className="flex items-center gap-2.5">
                 <SmartphoneIcon className="h-4 w-4 text-teal-300" />
                 <span>Mobile Field PWA</span>
               </span>
               <span className="font-mono text-[11px] text-teal-300">/field</span>
+            </Link>
+            <Link
+              href="/camera"
+              onClick={() => setMobileDrawerOpen(false)}
+              className="flex w-full items-center justify-between rounded-xl border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-sm font-medium text-amber-100 transition hover:border-amber-400/45 hover:bg-amber-500/15"
+            >
+              <span className="flex items-center gap-2.5">
+                <CameraIcon className="h-4 w-4 text-amber-300" />
+                <span>Live Test Camera</span>
+              </span>
+              <span className="font-mono text-[11px] text-amber-300">/camera</span>
             </Link>
           </div>
         </nav>
@@ -191,14 +209,14 @@ export function CommandShell({
       <div className="space-y-2.5 border-t border-slate-800/80 pt-4">
         <div className="rounded-xl border border-slate-800 bg-[#0F172A]/85 p-3">
           <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
-            Simulation Notice
+            Provenance Integrity
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-            CCTV feeds, boom sensors, and risk models shown here are simulated for Stage 2.
+            Every source is explicitly labeled LIVE, AI ESTIMATE, MEASURED, SIMULATED, or PENDING HARDWARE.
           </p>
         </div>
         <p className="px-1 font-mono text-[11px] text-slate-500">
-          Stage 2 · Command Centre
+          SEA_CURE · Stages 1–11
         </p>
       </div>
     </div>
@@ -297,6 +315,23 @@ export function CommandShell({
                   />
                   <span>Monsoon Sim: {monsoonActive ? "ON" : "OFF"}</span>
                 </button>
+
+                {onToggleDemoMode && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={demoMode}
+                    onClick={onToggleDemoMode}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      demoMode
+                        ? "border-cyan-400/55 bg-cyan-500/20 text-cyan-100"
+                        : "border-slate-800 bg-[#0F172A] text-slate-300 hover:border-cyan-400/35"
+                    }`}
+                  >
+                    <LayersIcon className="h-3.5 w-3.5 text-cyan-300" />
+                    <span>Demo Mode: {demoMode ? "ON" : "OFF"}</span>
+                  </button>
+                )}
 
                 {/* Date Pill */}
                 <div className="hidden items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0F172A] px-3 py-1.5 font-mono text-xs text-slate-300 md:inline-flex">

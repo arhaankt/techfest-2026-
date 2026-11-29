@@ -67,9 +67,96 @@ class VisionEngine:
             return None
         return (
             f"No YOLO model weights found at '{self._settings.yolo_model_path}'. "
-            "Place a trained Ultralytics .pt model file at YOLO_MODEL_PATH (without "
-            "auto-downloading unverified weights) to enable bounding-box waste detections."
+            "Download or train a YOLOv8/YOLOv11 waste detection .pt model and save it at "
+            "YOLO_MODEL_PATH (apps/api/models/tideloop_waste.pt), then restart the API "
+            "(the system never auto-downloads unverified weights)."
         )
+
+    def inspect_model_capabilities(self) -> dict[str, Any]:
+        """Inspect actual installed YOLO architecture, supported classes, and plastic/waste coverage."""
+        if not self.ultralytics_installed():
+            return {
+                "model_load_verified": False,
+                "model_architecture": None,
+                "supported_classes": [],
+                "supports_waste_detection": False,
+                "plastic_support_note": "Ultralytics runtime is not installed.",
+            }
+        if not self.weights_exist():
+            return {
+                "model_load_verified": False,
+                "model_architecture": None,
+                "supported_classes": [],
+                "supports_waste_detection": False,
+                "plastic_support_note": (
+                    "DETECTION UNAVAILABLE: No YOLO model weights exist at YOLO_MODEL_PATH. "
+                    "Neither plastic-specific nor generic object detection is active until weights are installed."
+                ),
+            }
+
+        try:
+            model = self._get_model()
+            if model is None:
+                raise RuntimeError("Model returned None.")
+            raw_names = getattr(model, "names", {}) or {}
+            if isinstance(raw_names, dict):
+                classes = [str(raw_names[k]) for k in sorted(raw_names.keys())]
+            elif isinstance(raw_names, (list, tuple)):
+                classes = [str(x) for x in raw_names]
+            else:
+                classes = []
+
+            task = str(getattr(model, "task", "detect"))
+            inner_name = type(getattr(model, "model", model)).__name__
+            arch = f"Ultralytics {task} ({inner_name})"
+
+            lowered = {c.lower() for c in classes}
+            plastic_specific_terms = {
+                "plastic",
+                "waste",
+                "trash",
+                "debris",
+                "wrapper",
+                "mlp",
+                "polythene",
+                "pet",
+                "hdpe",
+                "ldpe",
+                "garbage",
+                "litter",
+                "floating_waste",
+            }
+            has_custom_waste = any(any(t in cls for t in plastic_specific_terms) for cls in lowered)
+            has_bottle_only = "bottle" in lowered and not has_custom_waste
+
+            if has_custom_waste:
+                note = f"Loaded custom waste-capable model with {len(classes)} supported classes."
+            elif has_bottle_only:
+                note = (
+                    "Generic COCO-style model loaded (detects classes such as 'bottle'/'cup', NOT polymer "
+                    "waste categories Cat I/II/III or MLP wrappers). Do not interpret detections as polymer classification."
+                )
+            else:
+                note = (
+                    f"Model loaded ({len(classes)} classes), but class list does not contain river waste/plastic "
+                    "labels. Install a custom waste-trained YOLO model for plastic detection."
+                )
+
+            return {
+                "model_load_verified": True,
+                "model_architecture": arch,
+                "supported_classes": classes,
+                "supports_waste_detection": has_custom_waste,
+                "plastic_support_note": note,
+            }
+        except Exception as exc:
+            return {
+                "model_load_verified": False,
+                "model_architecture": None,
+                "supported_classes": [],
+                "supports_waste_detection": False,
+                "plastic_support_note": f"Model file failed to load cleanly: {type(exc).__name__}.",
+            }
 
     def _get_model(self) -> Any | None:
         if not self.weights_exist() or not self.ultralytics_installed():
@@ -101,9 +188,21 @@ class VisionEngine:
         boom_id: str | None = None,
         use_bytetrack: bool = False,
         persist_tracks: bool = False,
+        roi_normalized: list[float] | None = None,
+        calibration_factor: float = 1.0,
+        max_inference_width: int | None = None,
     ) -> FrameAnalysisResult:
         """Analyze a decoded BGR frame with OpenCV + optional YOLO/ByteTrack + ROI fill estimation."""
-        height, width = frame.shape[:2]
+        proc_frame = frame
+        if max_inference_width and frame.shape[1] > max_inference_width:
+            scale = float(max_inference_width) / float(frame.shape[1])
+            proc_frame = cv2.resize(
+                frame,
+                (max(1, int(round(frame.shape[1] * scale))), max(1, int(round(frame.shape[0] * scale)))),
+                interpolation=cv2.INTER_AREA,
+            )
+
+        height, width = proc_frame.shape[:2]
         weights_ok = self.weights_exist()
         ultralytics_ok = self.ultralytics_installed()
 
@@ -120,7 +219,7 @@ class VisionEngine:
             if model is not None:
                 if use_bytetrack and self.bytetrack_supported():
                     results = model.track(
-                        source=frame,
+                        source=proc_frame,
                         conf=self._settings.yolo_confidence_threshold,
                         tracker=self._settings.vision_tracker_config,
                         persist=persist_tracks,
@@ -129,7 +228,7 @@ class VisionEngine:
                     tracker_mode = "bytetrack"
                 else:
                     results = model.predict(
-                        source=frame,
+                        source=proc_frame,
                         conf=self._settings.yolo_confidence_threshold,
                         verbose=False,
                     )
@@ -145,10 +244,12 @@ class VisionEngine:
             detections=detections,
             weights_available=weights_ok,
             boom_id=boom_id,
+            roi_normalized=roi_normalized,
+            calibration_factor=calibration_factor,
         )
 
         annotated = self._render_annotated_frame(
-            frame=frame,
+            frame=proc_frame,
             detections=detections,
             boom_fill=boom_fill,
             weights_available=weights_ok,
@@ -222,9 +323,11 @@ class VisionEngine:
         weights_available: bool,
         boom_id: str | None = None,
         roi_normalized: list[float] | None = None,
+        calibration_factor: float = 1.0,
     ) -> BoomFillEstimate:
         """Compute calibrated 2D ROI pixel-area coverage (never claiming kg mass)."""
         roi = roi_normalized or DEFAULT_ROI_NORMALIZED
+        factor = max(0.1, min(3.0, float(calibration_factor)))
         rx1 = max(0, int(round(roi[0] * width)))
         ry1 = max(0, int(round(roi[1] * height)))
         rx2 = min(width, int(round(roi[2] * width)))
@@ -242,6 +345,7 @@ class VisionEngine:
                 roi_pixel_area=roi_area,
                 covered_pixel_area=None,
                 estimation_method="roi_calibrated_awaiting_weights",
+                calibration_factor=factor,
                 is_mass_estimate=False,
                 calibration_note=BOOM_CALIBRATION_NOTE,
             )
@@ -257,7 +361,7 @@ class VisionEngine:
                 mask[iy1:iy2, ix1:ix2] = True
 
         covered_area = int(mask.sum())
-        coverage_pct = round((covered_area / roi_area) * 100.0, 2)
+        coverage_pct = round(min(100.0, (covered_area / roi_area) * 100.0 * factor), 2)
         return BoomFillEstimate(
             boom_id=boom_id,
             estimated_surface_coverage_pct=coverage_pct,
@@ -265,6 +369,7 @@ class VisionEngine:
             roi_pixel_area=roi_area,
             covered_pixel_area=covered_area,
             estimation_method="yolo_bbox_roi_pixel_area",
+            calibration_factor=factor,
             is_mass_estimate=False,
             calibration_note=BOOM_CALIBRATION_NOTE,
         )
@@ -370,3 +475,88 @@ def mask_rtsp_url(rtsp_url: str | None) -> str | None:
         host_port = f"{host_port}:{parsed.port}"
     masked_netloc = f"***@{host_port}" if (parsed.username or parsed.password) else parsed.netloc
     return urlunsplit((parsed.scheme, masked_netloc, parsed.path, parsed.query, ""))
+
+
+def redact_rtsp_secrets(text: str, rtsp_url: str | None) -> str:
+    """Ensure raw RTSP URLs or embedded credentials never leak into error/alert strings."""
+    cleaned = text
+    if rtsp_url:
+        masked = mask_rtsp_url(rtsp_url) or "[REDACTED_RTSP]"
+        cleaned = cleaned.replace(rtsp_url, masked)
+        parsed = urlsplit(rtsp_url)
+        if parsed.password:
+            cleaned = cleaned.replace(parsed.password, "***")
+        if parsed.username:
+            cleaned = cleaned.replace(f"{parsed.username}:", "***:")
+    return cleaned[:400]
+
+
+def collect_hardware_capabilities(
+    active_stream_count: int = 0,
+    max_configured_streams: int = 4,
+) -> dict[str, Any]:
+    """Inspect real host CPU cores, RAM, OpenCV CUDA, and PyTorch GPU readiness."""
+    cpu_cores = os.cpu_count() or 1
+    ram_total_mb: int | None = None
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class _MemStatus(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = _MemStatus()
+            stat.dwLength = ctypes.sizeof(_MemStatus)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):  # type: ignore[attr-defined]
+                ram_total_mb = int(stat.ullTotalPhys // (1024 * 1024))
+        elif Path("/proc/meminfo").is_file():
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                if line.startswith("MemTotal:"):
+                    kb = int(line.split()[1])
+                    ram_total_mb = kb // 1024
+                    break
+    except Exception:
+        ram_total_mb = None
+
+    cuda_count = 0
+    try:
+        if hasattr(cv2, "cuda") and hasattr(cv2.cuda, "getCudaEnabledDeviceCount"):
+            cuda_count = int(cv2.cuda.getCudaEnabledDeviceCount())
+    except Exception:
+        cuda_count = 0
+
+    torch_available = importlib.util.find_spec("torch") is not None
+    torch_cuda = False
+    gpu_name: str | None = None
+    if torch_available:
+        try:
+            import torch
+
+            torch_cuda = bool(torch.cuda.is_available())
+            if torch_cuda and torch.cuda.device_count() > 0:
+                cuda_count = max(cuda_count, int(torch.cuda.device_count()))
+                gpu_name = str(torch.cuda.get_device_name(0))
+        except Exception:
+            torch_cuda = False
+
+    return {
+        "cpu_cores": cpu_cores,
+        "ram_total_mb": ram_total_mb,
+        "opencv_version": cv2.__version__,
+        "cuda_available": torch_cuda or cuda_count > 0,
+        "cuda_device_count": cuda_count,
+        "gpu_name": gpu_name,
+        "torch_available": torch_available,
+        "active_stream_count": active_stream_count,
+        "max_configured_streams": max_configured_streams,
+    }
