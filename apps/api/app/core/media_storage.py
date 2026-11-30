@@ -37,17 +37,26 @@ def backup_file_to_cloud(
 
     try:
         raw_bytes = local_file_path.read_bytes()
+        headers = {
+            "Authorization": f"Bearer {key}",
+            "apikey": key,
+            "Content-Type": mime,
+            "x-upsert": "true",
+        }
         with httpx.Client(timeout=20.0) as client:
-            resp = client.post(
-                url,
-                content=raw_bytes,
-                headers={
-                    "Authorization": f"Bearer {key}",
-                    "apikey": key,
-                    "Content-Type": mime,
-                    "x-upsert": "true",
-                },
-            )
+            resp = client.post(url, content=raw_bytes, headers=headers)
+            if resp.status_code in (400, 404):
+                # Ensure bucket exists automatically if operator skipped manual bucket creation
+                client.post(
+                    f"{base_url}/storage/v1/bucket",
+                    json={"id": bucket, "name": bucket, "public": False},
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "apikey": key,
+                        "Content-Type": "application/json",
+                    },
+                )
+                resp = client.post(url, content=raw_bytes, headers=headers)
         if 200 <= resp.status_code < 300:
             return True
         logger.warning(

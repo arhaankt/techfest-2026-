@@ -22,9 +22,11 @@ def test_database_url_and_cors_origin_normalization() -> None:
     assert s1.cors_origin_list == ["https://tideloop.vercel.app", "http://localhost:3000"]
 
     s2 = Settings(
-        database_url="postgresql://user:pass@ep-cool.neon.tech/neondb?sslmode=require",
+        database_url="postgresql://user:pass@aws-0-ap-south-1.pooler.supabase.com:5432/postgres",
     )
-    assert s2.database_url.startswith("postgresql+psycopg://")
+    assert s2.database_url == (
+        "postgresql+psycopg://user:pass@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    )
 
     s3 = Settings(database_url="sqlite:///./data/tideloop.db")
     assert s3.database_backend == "sqlite"
@@ -32,8 +34,9 @@ def test_database_url_and_cors_origin_normalization() -> None:
 
 
 def test_supabase_storage_backup_and_restore_roundtrip(tmp_path: Path, monkeypatch: Any) -> None:
-    """Verify optional Supabase Storage upload & restore keeps local files persistent across restarts."""
+    """Verify optional Supabase Storage upload, auto-bucket create & restore keeps files persistent."""
     stored_objects: dict[str, bytes] = {}
+    bucket_created = False
 
     class _FakeResponse:
         def __init__(self, status_code: int, content: bytes = b"") -> None:
@@ -50,8 +53,20 @@ def test_supabase_storage_backup_and_restore_roundtrip(tmp_path: Path, monkeypat
         def __exit__(self, *args: object) -> None:
             return None
 
-        def post(self, url: str, content: bytes, headers: dict[str, str]) -> _FakeResponse:
-            assert headers["apikey"] == "fake-service-role-key"
+        def post(
+            self,
+            url: str,
+            content: bytes = b"",
+            json: dict[str, Any] | None = None,
+            headers: dict[str, str] | None = None,
+        ) -> _FakeResponse:
+            nonlocal bucket_created
+            assert headers and headers["apikey"] == "fake-service-role-key"
+            if url.endswith("/storage/v1/bucket"):
+                bucket_created = True
+                return _FakeResponse(200, b'{"name":"tideloop-media"}')
+            if not bucket_created:
+                return _FakeResponse(404, b'{"error":"Bucket not found"}')
             stored_objects[url] = content
             return _FakeResponse(200, b'{"Key":"ok"}')
 

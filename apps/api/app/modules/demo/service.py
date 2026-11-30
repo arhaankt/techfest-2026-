@@ -203,12 +203,18 @@ def build_techfest_readiness(
             detail=f"Configured origins count: {len(settings.cors_origin_list)} (restrict to production HTTPS domain before public deploy).",
         ),
         DeploymentChecklistItem(
-            item="Backend Database Persistence",
-            status="OK" if settings.database_backend == "postgresql" else "ACTION NEEDED",
+            item="Backend Database & Media Persistence",
+            status="OK"
+            if (settings.database_backend == "postgresql" and settings.supabase_storage_configured)
+            else "ACTION NEEDED",
             detail=(
-                "PostgreSQL configured."
-                if settings.database_backend == "postgresql"
-                else "Using local SQLite (tideloop.db); migrate DATABASE_URL to PostgreSQL + persistent media volumes before multi-worker production."
+                "PostgreSQL + Supabase Storage bucket configured for persistent records and media."
+                if (settings.database_backend == "postgresql" and settings.supabase_storage_configured)
+                else (
+                    "PostgreSQL configured, but Supabase Storage env vars are unset (uploads use ephemeral local disk)."
+                    if settings.database_backend == "postgresql"
+                    else "Using local SQLite (tideloop.db); configure Supabase PostgreSQL + Storage env vars for public persistence."
+                )
             ),
         ),
         DeploymentChecklistItem(

@@ -23,6 +23,10 @@ def build_engine(settings: Settings) -> Engine:
     engine_kwargs: dict[str, Any] = {
         "pool_pre_ping": not settings.is_sqlite,
     }
+    if not settings.is_sqlite:
+        engine_kwargs["pool_recycle"] = 300
+        engine_kwargs["pool_size"] = 5
+        engine_kwargs["max_overflow"] = 5
 
     if settings.is_sqlite:
         connect_args["check_same_thread"] = False

@@ -20,7 +20,9 @@ export async function apiFetch<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number } = {},
 ): Promise<{ data: T; latencyMs: number }> {
-  const { timeoutMs = 5000, headers, ...rest } = init;
+  const baseUrl = getApiBaseUrl();
+  const isLocal = baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1");
+  const { timeoutMs = isLocal ? 5000 : 25000, headers, ...rest } = init;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = performance.now();

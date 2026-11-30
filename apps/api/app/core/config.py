@@ -86,12 +86,15 @@ class Settings(BaseSettings):
     @field_validator("database_url", mode="before")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
-        """Accept postgres:// or postgresql:// URLs and route them to SQLAlchemy psycopg v3 driver."""
+        """Accept postgres:// or postgresql:// URLs, route to psycopg v3, and enforce Supabase SSL."""
         cleaned = (value or "").strip()
         if cleaned.startswith("postgres://"):
-            return "postgresql+psycopg://" + cleaned.removeprefix("postgres://")
-        if cleaned.startswith("postgresql://"):
-            return "postgresql+psycopg://" + cleaned.removeprefix("postgresql://")
+            cleaned = "postgresql+psycopg://" + cleaned.removeprefix("postgres://")
+        elif cleaned.startswith("postgresql://"):
+            cleaned = "postgresql+psycopg://" + cleaned.removeprefix("postgresql://")
+        if (".supabase.co" in cleaned or ".supabase.com" in cleaned) and "sslmode=" not in cleaned:
+            sep = "&" if "?" in cleaned else "?"
+            cleaned = f"{cleaned}{sep}sslmode=require"
         return cleaned
 
     @property
