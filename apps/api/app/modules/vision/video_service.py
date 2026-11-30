@@ -98,6 +98,7 @@ def analyze_recorded_mp4(
             )
 
         engine = VisionEngine(settings)
+        engine.reset_tracker()
         model_caps = engine.inspect_model_capabilities()
         weights_ok = engine.weights_exist() and bool(model_caps["model_load_verified"])
         ultralytics_ok = engine.ultralytics_installed()
@@ -128,16 +129,22 @@ def analyze_recorded_mp4(
                     raise ValueError(
                         f"Video exceeds max duration limit ({settings.vision_max_video_seconds:.0f}s)."
                     )
+                sparse_fps_guard = use_bytetrack and sample_fps_clamped < 3.0
                 res = engine.analyze_frame(
                     frame=frame,
                     boom_id=boom_id,
-                    use_bytetrack=use_bytetrack,
+                    use_bytetrack=use_bytetrack and not sparse_fps_guard,
                     persist_tracks=True,
                     roi_normalized=roi,
                     calibration_factor=cal,
                     max_inference_width=settings.vision_default_inference_width,
+                    imgsz=settings.yolo_inference_imgsz,
                 )
-                tracker_mode_used = res.tracker_mode
+                tracker_mode_used = (
+                    "yolo_single_frame_sparse_fps"
+                    if (sparse_fps_guard and res.tracker_mode == "yolo_single_frame")
+                    else res.tracker_mode
+                )
                 ann_name = f"{vid_id}_f{frame_idx}.jpg"
                 ann_path = analyses_dir / ann_name
                 cv2.imwrite(str(ann_path), res.annotated_frame)
@@ -162,7 +169,7 @@ def analyze_recorded_mp4(
                     RecordedVideoFrameResult(
                         frame_index=frame_idx,
                         video_timestamp_sec=ts_sec,
-                        tracker_mode=res.tracker_mode,
+                        tracker_mode=tracker_mode_used,
                         detection_count=len(res.detections),
                         detections=res.detections,
                         boom_coverage_pct=cov,
@@ -271,12 +278,27 @@ def _video_record_to_schema(record: RecordedVideoAnalysisRecord) -> RecordedVide
         for item in raw_frames
     ]
     counts: Counter[str] = Counter()
+    confirmed_count = 0
+    uncertain_count = 0
     for fr in frames:
         for det in fr.detections:
             counts[det.label] += 1
+            if det.confidence_tier == "uncertain":
+                uncertain_count += 1
+            else:
+                confirmed_count += 1
     sorted_class_counts = dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
     raw_role = getattr(record, "clip_role", None) or "general"
     role = raw_role if raw_role in {"general", "before_cleanup", "after_cleanup"} else "general"
+    has_oversized = any(
+        (det.box_area_pct or 0.0) >= 60.0 for fr in frames for det in fr.detections
+    )
+    cal_note = (
+        f"{BOOM_CALIBRATION_NOTE} WARNING: Includes >=60% frame-spanning UNCERTAIN box(es), "
+        "so coverage reflects an unlocalized classifier guess rather than discrete floating waste."
+        if has_oversized
+        else BOOM_CALIBRATION_NOTE
+    )
     return RecordedVideoAnalysisResponse(
         id=record.id,
         source_label="RECORDED VIDEO ANALYSIS",
@@ -299,6 +321,8 @@ def _video_record_to_schema(record: RecordedVideoAnalysisRecord) -> RecordedVide
         tracker_mode=record.tracker_mode,
         supported_classes=json.loads(record.supported_classes_json or "[]"),
         total_detections=record.total_detections,
+        confirmed_detections=confirmed_count,
+        uncertain_detections=uncertain_count,
         class_counts=sorted_class_counts,
         unique_track_ids=json.loads(record.unique_track_ids_json or "[]"),
         max_boom_coverage_pct=record.max_boom_coverage_pct,
@@ -308,7 +332,7 @@ def _video_record_to_schema(record: RecordedVideoAnalysisRecord) -> RecordedVide
         source_context=getattr(record, "source_context", None),
         recorded_date=getattr(record, "recorded_date", None),
         is_mass_estimate=False,
-        calibration_note=BOOM_CALIBRATION_NOTE,
+        calibration_note=cal_note,
         frame_results=frames,
         created_at=record.created_at,
     )
@@ -355,7 +379,8 @@ def export_recorded_video_csv(view: RecordedVideoAnalysisResponse) -> str:
     class_counts_str = json.dumps(view.class_counts)
     for fr in view.frame_results:
         summary = "; ".join(
-            f"{d.label}({d.confidence:.2f}"
+            f"{d.label}({d.confidence:.2f},{d.confidence_tier}"
+            + (f",area={d.box_area_pct:.0f}%" if d.box_area_pct is not None else "")
             + (f",track#{d.track_id}" if d.track_id is not None else "")
             + ")"
             for d in fr.detections

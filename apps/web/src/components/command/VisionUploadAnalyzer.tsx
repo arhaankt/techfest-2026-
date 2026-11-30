@@ -298,6 +298,7 @@ export function VisionUploadAnalyzer({
                         <tr>
                           <th className="px-2.5 py-1.5">Class</th>
                           <th className="px-2.5 py-1.5">Conf</th>
+                          <th className="px-2.5 py-1.5">Certainty</th>
                           <th className="px-2.5 py-1.5">Track ID</th>
                           <th className="px-2.5 py-1.5">BBox (xyxy)</th>
                         </tr>
@@ -307,6 +308,16 @@ export function VisionUploadAnalyzer({
                           <tr key={`${det.label}-${idx}`}>
                             <td className="px-2.5 py-1.5 text-teal-300">{det.label}</td>
                             <td className="px-2.5 py-1.5">{(det.confidence * 100).toFixed(1)}%</td>
+                            <td
+                              className={`px-2.5 py-1.5 font-semibold ${
+                                det.confidence_tier === "uncertain"
+                                  ? "text-amber-300"
+                                  : "text-emerald-300"
+                              }`}
+                              title={det.uncertainty_reason ?? undefined}
+                            >
+                              {det.confidence_tier === "uncertain" ? "UNCERTAIN" : "CONFIRMED"}
+                            </td>
                             <td className="px-2.5 py-1.5">{det.track_id ?? "—"}</td>
                             <td className="px-2.5 py-1.5 text-slate-400">
                               [{det.bbox_xyxy.join(", ")}]

@@ -29,10 +29,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY --chown=user app ./app
 COPY --chown=user tests ./tests
 
-# Download verified open-source CC-BY-4.0 12-class waste detection weights into ./models/tideloop_waste.pt
+# Download verified open-source MIT TACO YOLO11s litter detection weights into ./models/taco_yolo11s.pt
 RUN mkdir -p /home/user/app/models /home/user/app/data/vision_uploads /home/user/app/data/field_uploads && \
-    curl -fL "https://huggingface.co/kendrickfff/waste-classification-yolov8-ken/resolve/main/yolov8n-waste-12cls-best.pt" \
-    -o /home/user/app/models/tideloop_waste.pt
+    curl -fL "https://huggingface.co/fabiocigaina/TACO-yolo11s/resolve/main/best_model.pt" \
+    -o /home/user/app/models/taco_yolo11s.pt
 
 EXPOSE 7860
 

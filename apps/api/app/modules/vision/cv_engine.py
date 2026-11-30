@@ -86,14 +86,145 @@ class VisionEngine:
             "(the system never auto-downloads unverified weights)."
         )
 
+    @staticmethod
+    def build_category_support(classes: list[str]) -> list[dict[str, Any]]:
+        """Map desired operational waste categories strictly to actual loaded model classes."""
+        by_lower = {c.lower(): c for c in classes}
+
+        def match_terms(exact_or_substr: tuple[str, ...]) -> list[str]:
+            matched: list[str] = []
+            for raw_lower, raw_orig in by_lower.items():
+                if any(term in raw_lower for term in exact_or_substr):
+                    matched.append(raw_orig)
+            return matched
+
+        has_specific_bottle = bool(match_terms(("bottle", "pet bottle")))
+        has_specific_bag = bool(match_terms(("bag", "wrapper", "polythene", "single-layer", "multi-layer")))
+        has_coarse_plastic = "plastic" in by_lower
+        has_cardboard = bool(match_terms(("cardboard", "carton")))
+        has_metal = bool(match_terms(("metal", "can", "aluminium", "foil", "pop tab")))
+        has_glass = bool(match_terms(("glass",)))
+        has_general = bool(match_terms(("trash", "other", "litter", "paper", "biological", "clothes", "shoes", "cigarette", "battery")))
+
+        if has_specific_bottle:
+            bottle_entry = {
+                "category": "Plastic bottles",
+                "support_level": "SUPPORTED",
+                "mapped_classes": match_terms(("bottle", "cap")),
+                "note": "Dedicated bottle classes exist (still verify visually on glass vs PET bottles).",
+            }
+        elif has_coarse_plastic:
+            bottle_entry = {
+                "category": "Plastic bottles",
+                "support_level": "PARTIAL / UNCERTAIN",
+                "mapped_classes": [by_lower["plastic"]],
+                "note": "Model only outputs coarse 'plastic'; cannot distinguish plastic bottles from other plastic.",
+            }
+        else:
+            bottle_entry = {
+                "category": "Plastic bottles",
+                "support_level": "UNSUPPORTED",
+                "mapped_classes": [],
+                "note": "Loaded weights contain no plastic bottle class.",
+            }
+
+        if has_specific_bag:
+            bag_entry = {
+                "category": "Plastic bags",
+                "support_level": "SUPPORTED",
+                "mapped_classes": match_terms(("bag", "wrapper", "polythene", "single-layer", "multi-layer")),
+                "note": "Dedicated bag/wrapper class supported.",
+            }
+        else:
+            bag_entry = {
+                "category": "Plastic bags",
+                "support_level": "UNSUPPORTED",
+                "mapped_classes": [by_lower["plastic"]] if has_coarse_plastic else [],
+                "note": (
+                    "Not detected separately; cluttered floating plastic bags may trigger coarse 'plastic' or misclassify as 'clothes'."
+                    if has_coarse_plastic
+                    else "Loaded weights contain no plastic bag class."
+                ),
+            }
+
+        other_plastic_classes = match_terms(("other plastic", "cup", "styrofoam", "straw", "container", "single-use", "hdpe", "squeeze-tube"))
+        if other_plastic_classes or has_coarse_plastic:
+            other_plastic_entry = {
+                "category": "Other plastic waste",
+                "support_level": "SUPPORTED" if other_plastic_classes else "PARTIAL / UNCERTAIN",
+                "mapped_classes": other_plastic_classes or ([by_lower["plastic"]] if has_coarse_plastic else []),
+                "note": (
+                    "Coarse plastic category supported; river clutter & foam may require visual confirmation."
+                ),
+            }
+        else:
+            other_plastic_entry = {
+                "category": "Other plastic waste",
+                "support_level": "UNSUPPORTED",
+                "mapped_classes": [],
+                "note": "Loaded weights contain no plastic waste classes.",
+            }
+
+        return [
+            bottle_entry,
+            bag_entry,
+            other_plastic_entry,
+            {
+                "category": "Cardboard",
+                "support_level": "SUPPORTED" if has_cardboard else "UNSUPPORTED",
+                "mapped_classes": match_terms(("cardboard", "carton")),
+                "note": (
+                    "Directly supported class."
+                    if has_cardboard
+                    else "No cardboard class in loaded model."
+                ),
+            },
+            {
+                "category": "Metal",
+                "support_level": "SUPPORTED" if has_metal else "UNSUPPORTED",
+                "mapped_classes": match_terms(("metal", "can", "aluminium", "foil", "pop tab")),
+                "note": (
+                    "Directly supported class."
+                    if has_metal
+                    else "No metal/can class in loaded model."
+                ),
+            },
+            {
+                "category": "Glass",
+                "support_level": "SUPPORTED" if has_glass else "UNSUPPORTED",
+                "mapped_classes": match_terms(("glass",)),
+                "note": (
+                    "Directly supported class(es)."
+                    if has_glass
+                    else "Not separated by loaded weights (glass items may match 'Bottle' or 'Other')."
+                ),
+            },
+            {
+                "category": "General/mixed waste",
+                "support_level": "SUPPORTED" if has_general else "UNSUPPORTED",
+                "mapped_classes": match_terms(("trash", "other", "litter", "paper", "biological", "clothes", "shoes", "cigarette", "battery")),
+                "note": "Mixed trash/debris categories; 'clothes'/'shoes' are shown raw and never relabeled as plastic.",
+            },
+        ]
+
+    def reset_tracker(self) -> None:
+        """Reset Ultralytics ByteTrack state so tracks do not bleed across separate clips."""
+        if self._model is None:
+            return
+        predictor = getattr(self._model, "predictor", None)
+        if predictor is not None and hasattr(predictor, "trackers"):
+            delattr(predictor, "trackers")
+
     def inspect_model_capabilities(self) -> dict[str, Any]:
         """Inspect actual installed YOLO architecture, supported classes, and plastic/waste coverage."""
+        empty_categories = self.build_category_support([])
         if not self._settings.yolo_enabled:
             return {
                 "model_load_verified": False,
                 "model_architecture": None,
                 "supported_classes": [],
                 "supports_waste_detection": False,
+                "category_support": empty_categories,
                 "plastic_support_note": (
                     "DETECTION UNAVAILABLE: Server-side YOLO inference is disabled via YOLO_ENABLED=false "
                     "(512 MB cloud memory safeguard). Use Gemini Vision (/field) or local laptop runtime for YOLO detection."
@@ -105,6 +236,7 @@ class VisionEngine:
                 "model_architecture": None,
                 "supported_classes": [],
                 "supports_waste_detection": False,
+                "category_support": empty_categories,
                 "plastic_support_note": (
                     "DETECTION UNAVAILABLE: Ultralytics/PyTorch runtime is omitted in lightweight deployment "
                     "(requirements-render.txt) to fit 512 MB free RAM."
@@ -116,6 +248,7 @@ class VisionEngine:
                 "model_architecture": None,
                 "supported_classes": [],
                 "supports_waste_detection": False,
+                "category_support": empty_categories,
                 "plastic_support_note": (
                     "DETECTION UNAVAILABLE: No YOLO model weights exist at YOLO_MODEL_PATH. "
                     "Neither plastic-specific nor generic object detection is active until weights are installed."
@@ -179,6 +312,7 @@ class VisionEngine:
                 "model_architecture": arch,
                 "supported_classes": classes,
                 "supports_waste_detection": has_custom_waste,
+                "category_support": self.build_category_support(classes),
                 "plastic_support_note": note,
             }
         except Exception as exc:
@@ -187,6 +321,7 @@ class VisionEngine:
                 "model_architecture": None,
                 "supported_classes": [],
                 "supports_waste_detection": False,
+                "category_support": self.build_category_support([]),
                 "plastic_support_note": f"Model file failed to load cleanly: {type(exc).__name__}.",
             }
 
@@ -235,6 +370,7 @@ class VisionEngine:
         roi_normalized: list[float] | None = None,
         calibration_factor: float = 1.0,
         max_inference_width: int | None = None,
+        imgsz: int | None = None,
     ) -> FrameAnalysisResult:
         """Analyze a decoded BGR frame with OpenCV + optional YOLO/ByteTrack + ROI fill estimation."""
         proc_frame = frame
@@ -250,6 +386,7 @@ class VisionEngine:
         ultralytics_ok = self.ultralytics_installed()
         weights_ok = self.weights_exist()
         yolo_ready = ultralytics_ok and weights_ok
+        infer_imgsz = max(320, int(imgsz or self._settings.yolo_inference_imgsz))
 
         detections: list[DetectedObject] = []
         tracker_mode = "single_frame_awaiting_weights"
@@ -267,6 +404,7 @@ class VisionEngine:
                     results = model.track(
                         source=proc_frame,
                         conf=self._settings.yolo_confidence_threshold,
+                        imgsz=infer_imgsz,
                         tracker=self._settings.vision_tracker_config,
                         persist=persist_tracks,
                         device=device,
@@ -277,6 +415,7 @@ class VisionEngine:
                     results = model.predict(
                         source=proc_frame,
                         conf=self._settings.yolo_confidence_threshold,
+                        imgsz=infer_imgsz,
                         device=device,
                         verbose=False,
                     )
@@ -343,14 +482,25 @@ class VisionEngine:
         cls_list = cls_tensor.tolist()
         id_list = id_tensor.tolist() if id_tensor is not None else [None] * len(xyxy_list)
 
+        frame_area = float(max(1, width * height))
         for coords, conf, cls_idx, track_id in zip(xyxy_list, conf_list, cls_list, id_list):
             x1, y1, x2, y2 = [float(v) for v in coords]
             class_key = int(cls_idx)
             label = str(names.get(class_key, f"class_{class_key}"))
+            conf_val = round(float(conf), 4)
+            bw = max(0.0, x2 - x1)
+            bh = max(0.0, y2 - y1)
+            box_area_pct = round(min(100.0, (bw * bh / frame_area) * 100.0), 2)
+            reasons: list[str] = []
+            if box_area_pct >= 60.0:
+                reasons.append(f"Whole-frame box ({box_area_pct:.0f}% area — unlocalized image-level guess)")
+            if conf_val < 0.50:
+                reasons.append(f"Low confidence ({int(round(conf_val * 100))}% < 50%)")
+            tier = "uncertain" if reasons else "confirmed"
             extracted.append(
                 DetectedObject(
                     label=label,
-                    confidence=round(float(conf), 4),
+                    confidence=conf_val,
                     bbox_xyxy=[round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
                     bbox_normalized=[
                         round(x1 / max(1, width), 4),
@@ -359,6 +509,9 @@ class VisionEngine:
                         round(y2 / max(1, height), 4),
                     ],
                     track_id=int(track_id) if track_id is not None else None,
+                    box_area_pct=box_area_pct,
+                    confidence_tier=tier,  # type: ignore[arg-type]
+                    uncertainty_reason="; ".join(reasons) if reasons else None,
                 )
             )
         return extracted
@@ -410,6 +563,13 @@ class VisionEngine:
 
         covered_area = int(mask.sum())
         coverage_pct = round(min(100.0, (covered_area / roi_area) * 100.0 * factor), 2)
+        has_whole_frame_box = any((d.box_area_pct or 0.0) >= 60.0 for d in detections)
+        cal_note = (
+            f"{BOOM_CALIBRATION_NOTE} WARNING: Includes >=60% frame-spanning UNCERTAIN box(es), "
+            "so coverage reflects an unlocalized classifier guess rather than discrete floating waste."
+            if has_whole_frame_box
+            else BOOM_CALIBRATION_NOTE
+        )
         return BoomFillEstimate(
             boom_id=boom_id,
             estimated_surface_coverage_pct=coverage_pct,
@@ -419,7 +579,7 @@ class VisionEngine:
             estimation_method="yolo_bbox_roi_pixel_area",
             calibration_factor=factor,
             is_mass_estimate=False,
-            calibration_note=BOOM_CALIBRATION_NOTE,
+            calibration_note=cal_note,
         )
 
     @staticmethod
@@ -463,11 +623,20 @@ class VisionEngine:
             y1 = max(0, min(height - 1, y1))
             x2 = max(x1 + 1, min(width, x2))
             y2 = max(y1 + 1, min(height, y2))
-            color = palette[sum(ord(ch) for ch in det.label) % len(palette) if det.label else idx % len(palette)]
-            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+            is_uncertain = det.confidence_tier == "uncertain"
+            color = (
+                (65, 175, 250)  # muted amber-orange for uncertain/whole-frame guesses
+                if is_uncertain
+                else palette[sum(ord(ch) for ch in det.label) % len(palette) if det.label else idx % len(palette)]
+            )
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 1 if is_uncertain else 2)
             track_suffix = f"#{det.track_id} " if det.track_id is not None else ""
             pct = int(round(det.confidence * 100))
-            caption = f"{det.label} {track_suffix}{pct}%"
+            caption = (
+                f"{det.label}? {track_suffix}{pct}% UNCERTAIN"
+                if is_uncertain
+                else f"{det.label} {track_suffix}{pct}%"
+            )
             (tw, th), baseline = cv2.getTextSize(caption, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
             pad_x, pad_y = 5, 4
             pill_h = th + baseline + pad_y * 2

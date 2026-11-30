@@ -23,15 +23,17 @@ class Settings(BaseSettings):
 
     # Stage 3 & Stage 10 AI Vision, CCTV RTSP Streaming & Hardware limits
     yolo_enabled: bool = True
-    yolo_model_path: str = "./models/tideloop_waste.pt"
+    # Active waste detector (MIT TACO-yolo11s); easy rollback: "./models/tideloop_waste.pt"
+    yolo_model_path: str = "./models/taco_yolo11s.pt"
     yolo_confidence_threshold: float = 0.25
+    yolo_inference_imgsz: int = 896
     vision_tracker_config: str = "bytetrack.yaml"
     vision_uploads_dir: str = "./data/vision_uploads"
     rtsp_connect_timeout_seconds: int = 5
     rtsp_reconnect_max_attempts: int = 3
     rtsp_reconnect_backoff_seconds: float = 2.0
     vision_default_inference_fps: float = 1.0
-    vision_default_inference_width: int = 640
+    vision_default_inference_width: int = 896
     vision_max_active_streams: int = 4
     vision_max_video_bytes: int = 50 * 1024 * 1024
     vision_max_video_seconds: float = 180.0

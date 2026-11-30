@@ -46,6 +46,15 @@ class HardwareCapabilities(BaseModel):
     )
 
 
+class CategorySupportItem(BaseModel):
+    """Mapping between target operational waste category and actual loaded YOLO classes."""
+
+    category: str
+    support_level: Literal["SUPPORTED", "PARTIAL / UNCERTAIN", "UNSUPPORTED"]
+    mapped_classes: list[str] = []
+    note: str
+
+
 class VisionSystemStatus(BaseModel):
     """Capabilities, model inspection, hardware metrics, and camera readiness."""
 
@@ -62,19 +71,23 @@ class VisionSystemStatus(BaseModel):
     supported_classes: list[str] = []
     supports_waste_detection: bool = False
     plastic_support_note: str = ""
+    category_support: list[CategorySupportItem] = []
     setup_instructions: str | None = None
     camera_counts: dict[CameraConnectionStatus, int]
     hardware: HardwareCapabilities | None = None
 
 
 class DetectedObject(BaseModel):
-    """Single detected object produced by Ultralytics YOLO."""
+    """Single detected object produced by Ultralytics YOLO with certainty metadata."""
 
     label: str
     confidence: float = Field(ge=0.0, le=1.0)
     bbox_xyxy: list[float]
     bbox_normalized: list[float]
     track_id: int | None = None
+    box_area_pct: float | None = None
+    confidence_tier: Literal["confirmed", "uncertain"] = "confirmed"
+    uncertainty_reason: str | None = None
 
 
 class BoomFillEstimate(BaseModel):
@@ -255,6 +268,8 @@ class RecordedVideoAnalysisResponse(BaseModel):
     tracker_mode: str
     supported_classes: list[str] = []
     total_detections: int
+    confirmed_detections: int = 0
+    uncertain_detections: int = 0
     class_counts: dict[str, int] = {}
     unique_track_ids: list[int] = []
     max_boom_coverage_pct: float | None = None

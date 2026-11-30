@@ -136,6 +136,44 @@ export function UnifiedCctvSection({
             </div>
           )}
         </div>
+
+        {/* 7-Category Waste Classification Reliability Matrix */}
+        {st?.category_support && st.category_support.length > 0 && (
+          <div className="mt-3 border-t border-slate-800 pt-3">
+            <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+              Target Waste Category Support Matrix (Raw Model Truth — No Artificial Relabeling)
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {st.category_support.map((item) => (
+                <div
+                  key={item.category}
+                  className="rounded-xl border border-slate-800 bg-[#0B1120]/85 px-3 py-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-100">{item.category}</span>
+                    <span
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+                        item.support_level === "SUPPORTED"
+                          ? "border-teal-400/45 bg-teal-500/15 text-teal-200"
+                          : item.support_level === "PARTIAL / UNCERTAIN"
+                            ? "border-amber-400/45 bg-amber-500/15 text-amber-200"
+                            : "border-slate-600 bg-slate-800 text-slate-300"
+                      }`}
+                    >
+                      {item.support_level}
+                    </span>
+                  </div>
+                  <p className="mt-1 font-mono text-[10px] text-cyan-300">
+                    {item.mapped_classes.length > 0
+                      ? `Classes: ${item.mapped_classes.join(", ")}`
+                      : "No mapped class"}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">{item.note}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Part D: 3 Distinct Tabs */}

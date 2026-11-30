@@ -20,6 +20,8 @@ interface RecordedVideoPanelProps {
 interface ClassReportRow {
   label: string;
   count: number;
+  confirmedCount: number;
+  uncertainCount: number;
   avgConfidence: number;
   trackIds: number[];
   timestamps: number[];
@@ -28,16 +30,28 @@ interface ClassReportRow {
 function buildClassReport(video: RecordedVideoAnalysisResponse): ClassReportRow[] {
   const map = new Map<
     string,
-    { count: number; confSum: number; tracks: Set<number>; timestamps: Set<number> }
+    {
+      count: number;
+      confirmed: number;
+      uncertain: number;
+      confSum: number;
+      tracks: Set<number>;
+      timestamps: Set<number>;
+    }
   >();
   for (const fr of video.frame_results) {
     for (const det of fr.detections) {
       let entry = map.get(det.label);
       if (!entry) {
-        entry = { count: 0, confSum: 0, tracks: new Set(), timestamps: new Set() };
+        entry = { count: 0, confirmed: 0, uncertain: 0, confSum: 0, tracks: new Set(), timestamps: new Set() };
         map.set(det.label, entry);
       }
       entry.count += 1;
+      if (det.confidence_tier === "uncertain") {
+        entry.uncertain += 1;
+      } else {
+        entry.confirmed += 1;
+      }
       entry.confSum += det.confidence;
       if (det.track_id !== null && det.track_id !== undefined) {
         entry.tracks.add(det.track_id);
@@ -49,6 +63,8 @@ function buildClassReport(video: RecordedVideoAnalysisResponse): ClassReportRow[
     .map(([label, v]) => ({
       label,
       count: v.count,
+      confirmedCount: v.confirmed,
+      uncertainCount: v.uncertain,
       avgConfidence: v.count > 0 ? v.confSum / v.count : 0,
       trackIds: Array.from(v.tracks).sort((a, b) => a - b),
       timestamps: Array.from(v.timestamps).sort((a, b) => a - b),
@@ -335,7 +351,7 @@ export function RecordedVideoPanel({ city, booms }: RecordedVideoPanelProps) {
                 checked={useBytetrack}
                 onChange={(e) => setUseBytetrack(e.target.checked)}
               />
-              Enable ByteTrack Multi-Frame Tracking
+              Enable ByteTrack Multi-Frame Tracking (active at &ge;3 fps; sparse &lt;3 fps uses single-frame detection)
             </label>
             <label className="flex items-center gap-1.5">
               <input
@@ -564,27 +580,61 @@ export function RecordedVideoPanel({ city, booms }: RecordedVideoPanelProps) {
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {activeFrame.detections.map((det, idx) => (
-                        <div
-                          key={`${det.label}-${idx}-${det.track_id ?? "none"}`}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-2 font-mono text-[11px]"
-                        >
-                          <div>
-                            <p className="font-bold text-teal-300">
-                              {det.label}{" "}
-                              <span className="text-cyan-300">
-                                {det.track_id !== null ? `#${det.track_id}` : ""}
-                              </span>
-                            </p>
-                            <p className="text-[10px] text-slate-500">
-                              bbox [{det.bbox_xyxy.map((v) => Math.round(v)).join(", ")}]
-                            </p>
+                      {activeFrame.detections.map((det, idx) => {
+                        const isUncertain = det.confidence_tier === "uncertain";
+                        return (
+                          <div
+                            key={`${det.label}-${idx}-${det.track_id ?? "none"}`}
+                            className={`flex flex-col justify-between gap-1.5 rounded-lg border px-2.5 py-2 font-mono text-[11px] ${
+                              isUncertain
+                                ? "border-amber-400/45 bg-amber-950/20"
+                                : "border-teal-400/35 bg-slate-950/80"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <p className="font-bold text-slate-100">
+                                  {det.label}{" "}
+                                  <span className="text-cyan-300">
+                                    {det.track_id !== null ? `#${det.track_id}` : ""}
+                                  </span>
+                                </p>
+                                <p className="text-[10px] text-slate-500">
+                                  bbox [{det.bbox_xyxy.map((v) => Math.round(v)).join(", ")}]
+                                  {det.box_area_pct !== null && det.box_area_pct !== undefined
+                                    ? ` · ${det.box_area_pct.toFixed(1)}% frame`
+                                    : ""}
+                                </p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <span
+                                  className={`rounded-md border px-2 py-0.5 font-bold ${
+                                    isUncertain
+                                      ? "border-amber-400/50 bg-amber-500/15 text-amber-100"
+                                      : "border-teal-400/40 bg-teal-500/15 text-teal-100"
+                                  }`}
+                                >
+                                  {(det.confidence * 100).toFixed(1)}%
+                                </span>
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                    isUncertain
+                                      ? "bg-amber-500/20 text-amber-200"
+                                      : "bg-emerald-500/20 text-emerald-200"
+                                  }`}
+                                >
+                                  {isUncertain ? "UNCERTAIN" : "CONFIRMED"}
+                                </span>
+                              </div>
+                            </div>
+                            {det.uncertainty_reason && (
+                              <p className="text-[10px] text-amber-200/90">
+                                Note: {det.uncertainty_reason}
+                              </p>
+                            )}
                           </div>
-                          <span className="rounded-md border border-teal-400/40 bg-teal-500/15 px-2 py-0.5 font-bold text-teal-100">
-                            {(det.confidence * 100).toFixed(1)}%
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -593,9 +643,12 @@ export function RecordedVideoPanel({ city, booms }: RecordedVideoPanelProps) {
               {/* Summary Strip */}
               <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
                 <div className="rounded-lg border border-slate-800 bg-[#0B1120] p-2.5">
-                  <p className="text-[10px] text-slate-400">Total Detections</p>
+                  <p className="text-[10px] text-slate-400">Detections (Confirmed / Uncertain)</p>
                   <p className="font-mono text-base font-semibold text-slate-100">
-                    {selected.total_detections}
+                    {selected.total_detections}{" "}
+                    <span className="text-xs text-slate-400">
+                      ({selected.confirmed_detections ?? 0}✓ / {selected.uncertain_detections ?? 0}?)
+                    </span>
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-800 bg-[#0B1120] p-2.5">
@@ -639,7 +692,7 @@ export function RecordedVideoPanel({ city, booms }: RecordedVideoPanelProps) {
                         POLLUTION ANALYSIS REPORT
                       </span>
                       <span className="font-semibold text-slate-100">
-                        Actual Detection Counts by YOLO Class, Clip Timestamps &amp; Processing Duration
+                        Actual Detection Counts by YOLO Class, Certainty, Timestamps &amp; Duration
                       </span>
                     </div>
                     <p className="mt-1 font-mono text-[10px] text-slate-400">
@@ -655,6 +708,13 @@ export function RecordedVideoPanel({ city, booms }: RecordedVideoPanelProps) {
                   </span>
                 </div>
 
+                {(selected.uncertain_detections ?? 0) > 0 && (
+                  <p className="rounded-lg border border-amber-400/35 bg-amber-950/25 px-3 py-2 text-[11px] text-amber-100">
+                    Accuracy notice: {selected.uncertain_detections} detection(s) are marked{" "}
+                    <strong className="font-mono">UNCERTAIN</strong> (low confidence &lt;50% or oversized whole-frame box &ge;60% area). They are shown raw as returned by the model and never relabeled as plastic.
+                  </p>
+                )}
+
                 {classReport.length === 0 ? (
                   <p className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5 font-mono text-[11px] text-slate-400">
                     0 waste objects detected across {selected.frames_processed} sampled frames. No
@@ -665,8 +725,8 @@ export function RecordedVideoPanel({ city, booms }: RecordedVideoPanelProps) {
                     <table className="w-full text-left font-mono text-[11px]">
                       <thead className="bg-slate-950 text-slate-400">
                         <tr>
-                          <th className="px-3 py-2">YOLO Class</th>
-                          <th className="px-3 py-2">Detections</th>
+                          <th className="px-3 py-2">Raw YOLO Class</th>
+                          <th className="px-3 py-2">Detections (Conf / Unc)</th>
                           <th className="px-3 py-2">Avg Confidence</th>
                           <th className="px-3 py-2">ByteTrack IDs</th>
                           <th className="px-3 py-2">Observed Clip Timestamps</th>
@@ -678,8 +738,8 @@ export function RecordedVideoPanel({ city, booms }: RecordedVideoPanelProps) {
                             <td className="px-3 py-2 font-semibold text-teal-300">{row.label}</td>
                             <td className="px-3 py-2">
                               {row.count}{" "}
-                              <span className="text-slate-500">
-                                ({Math.round((row.count / Math.max(1, selected.total_detections)) * 100)}%)
+                              <span className="text-slate-400">
+                                ({row.confirmedCount}✓ / {row.uncertainCount}?)
                               </span>
                             </td>
                             <td className="px-3 py-2">{(row.avgConfidence * 100).toFixed(1)}%</td>

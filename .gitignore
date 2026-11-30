@@ -27,10 +27,12 @@ ENV/
 *.sqlite
 *.sqlite3
 apps/api/data/
-apps/api/models/
-*.pt
 *.onnx
 *.engine
+*.pt
+!apps/api/models/
+apps/api/models/*
+!apps/api/models/taco_yolo11s.pt
 
 # Environment variables
 .env

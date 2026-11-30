@@ -26,7 +26,7 @@ techfest/
 - **Stage 6 Field Operations PWA & Gemini Vision (`/field`, `/api/v1/field/*`):** Mobile-first photo upload, browser GPS with provenance (`LIVE`, `MANUALLY CONFIRMED`, `UNAVAILABLE`), offline local queue with duplicate-token deduplication, backend-only Gemini Vision estimates (`AI ESTIMATE`), worker confirmation (`MANUALLY CONFIRMED`), and fouling/Cat III routing advisories.
 - **Stage 7 Telegram Alerts (`/api/v1/alerts/*`):** Backend-only Telegram Bot API integration (`CONNECTED`, `NOT CONFIGURED`, `ERROR`), automatic threshold/camera rules with cooldown deduplication, rate limiting, and municipal acknowledge/resolve workflow.
 - **Stage 8 EPR Digital Ledger (`/api/v1/epr/*`):** Unique waste batch IDs (`EPR-{CITY}-{YYYYMMDD}-{HEX6}`), strict separation of `MEASURED` weighbridge kg vs. `AI ESTIMATE` composition, `COLLECTED -> WEIGHED -> CLASSIFIED -> ROUTED -> RECEIVED -> PROCESSED` journey, explicit `VERIFIED` vs. `UNVERIFIED` facility flags, append-only SHA-256 hash-chained audit ledger (`epr_ledger_events`), and 6-scope CSV exports.
-- **Stage 9 Integration & Hardening:** Vision/Field upload byte limits, RTSP credential masking, cross-module KPI integration, end-to-end integration tests, and deployment documentation.
+- **Stage 9–11 Integration, Video CV & Techfest Readiness (`/camera`, `/api/v1/demo/*`):** Recorded MP4 video analysis (`taco_yolo11s.pt` MIT weights @ `imgsz=896`, sparse-FPS single-frame vs dense ByteTrack tracking, Confirmed vs Uncertain detection tiers, 7-category reliability matrix, Before/After cleanup video comparison, Pollution Analysis Report), mobile live test camera WebSockets, RTSP credential masking, full-screen presentation mode, and canonical 6-status System Health Matrix.
 
 ---
 
@@ -47,7 +47,7 @@ Copy placeholder keys from `.env.example` into `apps/api/.env` (backend) and opt
   - `CORS_ORIGINS` — Comma-separated allowed frontend origins (e.g., `https://your-domain.com,http://localhost:3000`).
   - `GEMINI_API_KEY`, `GEMINI_MODEL` — Required for Stage 6 Gemini Vision classification (`AI UNAVAILABLE` is shown safely when unset).
   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — Required for live Telegram Bot API alerts (`NOT CONFIGURED` when unset).
-  - `YOLO_MODEL_PATH` — Optional path to local `.pt` weights (not tracked in Git).
+  - `YOLO_MODEL_PATH` — Defaults to `./models/taco_yolo11s.pt` (18.3 MB MIT TACO weights tracked cleanly; set `YOLO_ENABLED=false` for low-memory 512 MB cloud hosting).
 - **Frontend (`apps/web/.env.local`):**
   - `NEXT_PUBLIC_API_BASE_URL` — Public HTTPS/HTTP origin of the FastAPI server (defaults to `http://localhost:8000`).
 

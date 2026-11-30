@@ -24,6 +24,13 @@ export interface HardwareCapabilities {
   benchmark_note: string;
 }
 
+export interface CategorySupportItem {
+  category: string;
+  support_level: "SUPPORTED" | "PARTIAL / UNCERTAIN" | "UNSUPPORTED";
+  mapped_classes: string[];
+  note: string;
+}
+
 export interface VisionSystemStatus {
   opencv_available: boolean;
   opencv_version: string | null;
@@ -38,6 +45,7 @@ export interface VisionSystemStatus {
   supported_classes: string[];
   supports_waste_detection: boolean;
   plastic_support_note: string;
+  category_support?: CategorySupportItem[];
   setup_instructions: string | null;
   camera_counts: Record<CameraConnectionStatus, number>;
   hardware: HardwareCapabilities | null;
@@ -49,6 +57,9 @@ export interface DetectedObject {
   bbox_xyxy: number[];
   bbox_normalized: number[];
   track_id: number | null;
+  box_area_pct?: number | null;
+  confidence_tier?: "confirmed" | "uncertain";
+  uncertainty_reason?: string | null;
 }
 
 export interface BoomFillEstimate {
@@ -375,6 +386,8 @@ export interface RecordedVideoAnalysisResponse {
   tracker_mode: string;
   supported_classes: string[];
   total_detections: number;
+  confirmed_detections?: number;
+  uncertain_detections?: number;
   class_counts: Record<string, number>;
   unique_track_ids: number[];
   max_boom_coverage_pct: number | null;
